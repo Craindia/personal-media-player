@@ -3,13 +3,22 @@
 ## 階段 0｜初始化
 
 - 已完成目錄盤點、Git 初始化、規格與協作指引、npm workspace 骨架及儲存目錄。
-- 本機盤點確認 Git 2.56.1 可用，nvm 未安裝任何 Node.js 版本，Node.js 與 npm 指令無法運作。Docker、Tailscale 與 FFmpeg 在目前的命令搜尋路徑中未找到。
-- 採用 npm workspaces，暫定 Node.js 24.x。SQLite 的套件選擇留待後端實作時確認。Docker Compose 待後端具備可啟動服務後加入。
+- 本機盤點確認 Git 2.56.1 可用。初次盤點時 nvm 的 Node.js 與 npm shim 無法運作，後續找到可直接執行的 Node.js 26.13.1。Docker、Tailscale 與 FFmpeg 在命令搜尋路徑中未找到。
+- 採用 npm workspaces，支援 Node.js 24.x 和 26.x。Docker Compose 排入第二階段。
 - 初期由 Windows 瀏覽器開啟同一套響應式介面來匯入音檔，讓 Windows 到 iPhone 的播放流程可先驗收。Electron 外殼與打包依規格於第二階段完成。
 - 測試方法為檢查工作區結構、各套件 manifest 與 Git 忽略規則。啟用 Node.js 後，在根目錄執行 `node --version`、`npm --version` 與 `npm ls --workspaces`。
-- 驗收標準為六個 workspace 可識別，儲存資料和敏感設定被忽略。Node.js 與 npm 啟用及實際 workspace 指令驗證待完成。
+- 已用 `npm ls --workspaces --depth=0` 確認六個 workspace，並用 `git check-ignore` 驗證儲存資料與敏感設定的忽略規則。
 
-## 階段 1｜本地音樂 MVP
+## 階段 1｜本地音樂 MVP（已驗收）
+
+- 後端已建立。使用 Node.js 內建 SQLite 模組，實作 MP3 批次匯入、ID3 與封面解析、查詢搜尋、串流和封面 API。上傳暫定每批 20 檔、每檔 50 MiB。
+- 已直接使用本機 nvm 安裝目錄中的 Node.js 26.13.1 安裝依賴。整合測試以合成 MP3 資料驗證批次結果、標籤、封面、搜尋、重啟持久化及 HTTP Range。執行方式見 README。
+- 已建立 React 響應式音樂庫與播放器，支援拖放、選檔、搜尋、播放和暫停、前後切歌與調整進度。Vite 使用同來源代理轉送 API，螢幕尺寸較窄時會將時間軸移到下一列。
+- 前端正式建置通過。在 Windows Chrome 以暫存音樂庫驗證選檔、拖放、搜尋、播放、暫停、切歌、進度控制及 390px 寬度下無水平溢出。
+- 使用者已回報 iPhone 同網路音樂庫同步測試成功。
+- 已加入主畫面安裝資訊、圖示與 Media Session 播放控制。正式建置可由 Express 同來源提供前端及音樂 API。
+- 正式建置及後端整合測試通過。透過 Express 驗證 manifest 和 PNG 圖示，在 Windows Chrome 驗證 Media Session 曲目資訊、播放暫停、切歌與跳轉。
+- 2026-12-04，使用者回報已完成 iPhone 實機驗收。本次回報未包含 iOS 版本或逐項測試結果，驗收步驟見 README。
 
 1. 建立 Express、SQLite 結構與遷移，設定音檔、封面及資料庫儲存位置。
 2. 實作批次拖曳匯入、標籤和封面解析、音樂庫查詢及搜尋。手機及 Windows 讀取同一份伺服器音樂庫。
@@ -21,6 +30,8 @@
 驗收標準為 Windows 匯入 MP3 後，iPhone 可取得歌曲資訊、搜尋及直接播放，並可透過主畫面開啟。背景播放與鎖屏控制須有實機測試紀錄。
 
 ## 階段 2｜私人遠端、離線和桌面發行
+
+狀態為待開始。
 
 加入隨機與循環播放、播放清單、最愛、登入驗證、Tailscale 私人遠端串流、手機離線下載及 Electron 打包。部署時用 Docker Compose 掛載持久化儲存。
 
