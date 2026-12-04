@@ -1,0 +1,91 @@
+import { useId, useRef, useState } from 'react';
+import { uploadSongs } from '@personal-media-player/api';
+
+export function Upload({ onImported }) {
+  const input = useRef(null);
+  const inFlight = useRef(false);
+  const helpId = useId();
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [errors, setErrors] = useState([]);
+
+  async function submit(fileList) {
+    const files = Array.from(fileList);
+    if (!files.length || inFlight.current) return;
+    setMessage('');
+    setErrors([]);
+    if (files.length > 20) {
+      setErrors(['每批最多可匯入 20 個檔案。']);
+      return;
+    }
+
+    inFlight.current = true;
+    setBusy(true);
+    const failures = [];
+    const accepted = files.filter((file) => {
+      if (/\.mp3$/i.test(file.name) && file.size <= 50 * 1024 * 1024) return true;
+      failures.push(`${file.name}：請使用 50 MiB 以內的 MP3。`);
+      return false;
+    });
+    try {
+      if (!accepted.length) return;
+      const results = await uploadSongs(accepted);
+      let imported = 0;
+      results.forEach((result, index) => {
+        if (result.song) imported += 1;
+        else failures.push(`${accepted[index].name}：${result.error}`);
+      });
+      setMessage(`已匯入 ${imported} 首歌曲。`);
+      if (imported) onImported();
+    } catch (error) {
+      failures.push(error.message || '匯入失敗。');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+      setErrors(failures);
+    }
+  }
+
+  return (
+    <section
+      className={`drop-zone${dragging ? ' is-dragging' : ''}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(!inFlight.current);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        void submit(event.dataTransfer.files);
+      }}
+    >
+      <div className="drop-heading">
+        <span className="drop-icon" aria-hidden="true">↑</span>
+        <div>
+          <h2>匯入音樂</h2>
+          <p id={helpId}>拖曳 MP3 到這裡，每批最多 20 檔，每檔 50 MiB。</p>
+        </div>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept=".mp3,audio/mpeg"
+        multiple
+        hidden
+        onChange={(event) => {
+          void submit(event.currentTarget.files);
+          event.currentTarget.value = '';
+        }}
+      />
+      <button className="primary" type="button" disabled={busy} aria-describedby={helpId} onClick={() => input.current.click()}>
+        {busy ? '匯入中…' : '選擇檔案'}
+      </button>
+      {message && <p className="upload-feedback" role="status">{message}</p>}
+      {errors.length > 0 && <ul className="upload-feedback errors" role="alert">{errors.map((error, i) => <li key={i}>{error}</li>)}</ul>}
+    </section>
+  );
+}
