@@ -39,7 +39,7 @@ Windows 與 iPhone 已加入同一個 tailnet，且已啟用私人 HTTPS Serve�
 
 跨網路驗收方法為在 Windows 匯入 MP3，讓 iPhone 關閉 Wi-Fi 並透過 4G/5G 與 Tailscale 開啟 HTTPS 網址，確認新歌出現，並能播放及跳轉。Windows 後端需保持執行。2026-12-05，使用者回報跨網路流程確認無問題。
 
-加入隨機與循環播放、播放清單、最愛、登入驗證、Tailscale 私人遠端串流、手機離線下載及 Electron 打包。部署時用 Docker Compose 掛載持久化儲存。
+加入隨機與循環播放、播放清單、最愛、登入驗證、Tailscale 私人遠端串流、手機離線下載及 Electron 打包。已在 Windows 以 Docker Compose 部署，沿用本機儲存目錄與 Tailscale 私人 HTTPS。已驗證容器建置、健康檢查、重啟、HTTPS 首頁及歌曲 API，容器內兩項後端整合測試通過。啟動方式及部署驗收標準見 README。
 
 測試方法為測試不同網路上的登入與串流、切換飛航模式並關閉主機後播放已下載歌曲、重啟後檢查播放清單與最愛，以及在 Windows 安裝桌面成品後匯入音檔。驗收標準為上述流程正常，且後端未公開暴露。
 

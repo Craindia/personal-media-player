@@ -95,3 +95,21 @@ npm run build:mobile
 
 每次可上傳最多 20 個 MP3，每檔最多 50 MiB。回應的 `results` 依照上傳順序提供歌曲資訊或錯誤。歌曲資訊包含 `streamUrl`，有封面時也包含 `coverUrl`。可對串流網址加入 `Range: bytes=0-1023` 檢查部分回應。
 # -
+
+## 用 Docker Compose 執行正式版
+
+在 Docker Desktop 啟動後，從專案根目錄執行。
+
+```powershell
+docker compose up -d --build --wait
+docker compose ps
+```
+
+容器會建置並提供前端與 API，音檔、封面及 SQLite 使用本機的 `storage/`。Windows 本機入口為 `http://127.0.0.1:3001/`。使用私人遠端連線時，將 Windows 的 Tailscale Serve 指向這個入口。
+
+```powershell
+tailscale serve --bg http://127.0.0.1:3001
+docker compose exec -T player npm test --workspace @personal-media-player/server
+```
+
+驗收時確認容器狀態為 `healthy`、私人 HTTPS 首頁和歌曲 API 可用，並在重啟容器後重新查詢音樂庫。此電腦已驗證建置、容器重啟、HTTPS 首頁與歌曲 API，容器內兩項後端測試通過。
