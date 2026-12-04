@@ -75,6 +75,49 @@ function taggedFixture(audio) {
   return Buffer.concat([header, body, audio]);
 }
 
+function wavFixture() {
+  const chunk = (name, data) => {
+    const header = Buffer.alloc(8);
+    header.write(name);
+    header.writeUInt32LE(data.length, 4);
+    return Buffer.concat([header, data, Buffer.alloc(data.length % 2)]);
+  };
+  const pcm = Buffer.from('01000100401f0000803e000002001000', 'hex');
+  return chunk('RIFF', Buffer.concat([
+    Buffer.from('WAVE'), chunk('fmt ', pcm), chunk('data', Buffer.alloc(1600)),
+    chunk('id3 ', taggedFixture(Buffer.alloc(0))),
+  ]));
+}
+
+function flacFixture() {
+  // 100 ms of mono silence encoded with FFmpeg, with metadata blocks replaced below.
+  const silent = Buffer.from('ZkxhQwAAACIDIAMgAAANAAANAfQA8AAAAyBq0A9H2K1PEgBbIrLKpI94hAAALAwAAABMYXZmNjMuMS4xMDIBAAAAFAAAAGVuY29kZXI9TGF2ZjYzLjEuMTAy//h0CAADH/cAAABK+A==', 'base64');
+  const number = (value, bigEndian = false) => {
+    const bytes = Buffer.alloc(4);
+    if (bigEndian) bytes.writeUInt32BE(value);
+    else bytes.writeUInt32LE(value);
+    return bytes;
+  };
+  const field = (value, bigEndian) => {
+    const bytes = Buffer.from(value);
+    return Buffer.concat([number(bytes.length, bigEndian), bytes]);
+  };
+  const tags = ['TITLE=測試曲名', 'ARTIST=演出者甲', 'ARTIST=演出者乙', 'ALBUM=測試專輯'];
+  const comments = Buffer.concat([field('test'), number(tags.length), ...tags.map((tag) => field(tag))]);
+  const picture = Buffer.concat([
+    number(3, true), field('image/png', true), field('', true),
+    number(1, true), number(1, true), number(32, true), number(0, true), field(png, true),
+  ]);
+  const block = (type, data) => {
+    const header = number(data.length, true);
+    header[0] = type;
+    return Buffer.concat([header, data]);
+  };
+  const commentOffset = 8 + silent.readUIntBE(5, 3);
+  const audioOffset = commentOffset + 4 + silent.readUIntBE(commentOffset + 1, 3);
+  return Buffer.concat([silent.subarray(0, commentOffset), block(4, comments), block(0x86, picture), silent.subarray(audioOffset)]);
+}
+
 test('imports a batch, retains songs on restart, and serves requested ranges', { timeout: 15000 }, async () => {
   const storage = await mkdtemp(join(tmpdir(), 'personal-media-test-'));
   let server = startServer(storage);
@@ -126,6 +169,62 @@ test('imports a batch, retains songs on restart, and serves requested ranges', {
     assert.equal(unsatisfiable.status, 416);
     assert.equal(unsatisfiable.headers.get('content-range'), `bytes */${audio.length}`);
     await unsatisfiable.json();
+  } finally {
+    await server.stop();
+    await rm(storage, { recursive: true, force: true });
+  }
+});
+
+test('imports tagged WAV and FLAC, checks matching formats, and streams the original bytes', { timeout: 15000 }, async () => {
+  const storage = await mkdtemp(join(tmpdir(), 'personal-media-formats-'));
+  let server = startServer(storage);
+  try {
+    let url = await server.address;
+    const fixtures = [
+      { name: 'tagged.WAV', bytes: wavFixture(), mime: 'audio/wav', title: 'Tagged title', artist: 'Test artist', album: 'Test album' },
+      { name: 'tagged.flac', bytes: flacFixture(), mime: 'audio/flac', title: '測試曲名', artist: '演出者甲、演出者乙', album: '測試專輯' },
+    ];
+    const form = new FormData();
+    for (const { name, bytes } of fixtures) form.append('files', new Blob([bytes]), name);
+    form.append('files', new Blob([fixtures[0].bytes]), 'wrong.flac');
+    form.append('files', new Blob([fixtures[1].bytes]), 'unsupported.ogg');
+    const upload = await fetch(url + '/api/songs/upload', { method: 'POST', body: form });
+    assert.equal(upload.status, 201);
+    const { results } = await upload.json();
+    assert.equal(results.length, 4);
+    assert.ok(results[2].error);
+    assert.ok(results[3].error);
+    assert.deepEqual(await readdir(join(storage, 'uploads')), []);
+
+    await server.stop();
+    server = startServer(storage);
+    url = await server.address;
+    for (const [index, fixture] of fixtures.entries()) {
+      const song = results[index].song;
+      assert.ok(song, JSON.stringify(results[index]));
+      assert.equal(song.title, fixture.title);
+      assert.equal(song.artist, fixture.artist);
+      assert.equal(song.album, fixture.album);
+      const saved = await fetch(url + '/api/songs/' + song.id);
+      assert.deepEqual(await saved.json(), song);
+      const cover = await fetch(url + song.coverUrl);
+      assert.equal(cover.headers.get('content-type'), 'image/png');
+      assert.deepEqual(Buffer.from(await cover.arrayBuffer()), png);
+
+      const full = await fetch(url + song.streamUrl);
+      assert.equal(full.status, 200);
+      assert.equal(full.headers.get('content-type'), fixture.mime);
+      assert.deepEqual(Buffer.from(await full.arrayBuffer()), fixture.bytes);
+      const partial = await fetch(url + song.streamUrl, { headers: { Range: 'bytes=2-9' } });
+      assert.equal(partial.status, 206);
+      assert.equal(partial.headers.get('content-range'), `bytes 2-9/${fixture.bytes.length}`);
+      assert.deepEqual(Buffer.from(await partial.arrayBuffer()), fixture.bytes.subarray(2, 10));
+      const invalid = await fetch(url + song.streamUrl, { headers: { Range: `bytes=${fixture.bytes.length}-` } });
+      assert.equal(invalid.status, 416);
+      await invalid.json();
+    }
+    const search = await fetch(url + '/api/songs?q=' + encodeURIComponent('演出者乙'));
+    assert.deepEqual(await search.json(), [results[1].song]);
   } finally {
     await server.stop();
     await rm(storage, { recursive: true, force: true });

@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
 import { songsRouter } from './songs.js';
+import { playlistsRouter } from './playlists.js';
+import { createLibraryEvents } from './library-events.js';
 import { openLibrary } from './storage.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -11,10 +13,13 @@ const host = process.argv.includes('--tailnet') ? '127.0.0.1' : process.env.HOST
 const port = Number(process.env.PORT || 3000);
 const library = openLibrary(storageDir);
 const app = express();
+const events = createLibraryEvents();
 
 app.disable('x-powered-by');
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
-app.use('/api/songs', songsRouter(library));
+app.get('/api/library/events', events.subscribe);
+app.use('/api/songs', songsRouter(library, events.publish));
+app.use('/api/playlists', playlistsRouter(library, events.publish));
 app.use(express.static(resolve(root, 'apps/mobile/dist')));
 
 app.use((req, res) => res.status(404).json({ error: '找不到 API。' }));
@@ -22,8 +27,11 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
 
   if (error instanceof multer.MulterError) {
-    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-    return res.status(status).json({ error: '上傳欄位或檔案大小超出限制。', code: error.code });
+    return res.status(400).json({ error: '上傳欄位或檔案數量超出限制。', code: error.code });
+  }
+
+  if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+    return res.status(error.status).json({ error: '請求內容無效或過長。' });
   }
 
   if (error.status === 416) {
@@ -49,5 +57,8 @@ app.use((error, req, res, next) => {
 const server = app.listen(port, host, () => console.log(`http://${host}:${server.address().port}`));
 server.on('close', () => library.close());
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => server.close());
+  process.once(signal, () => {
+    events.close();
+    server.close();
+  });
 }

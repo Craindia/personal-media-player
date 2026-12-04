@@ -6,6 +6,26 @@ async function request(path, options) {
 }
 
 export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-store' });
+export const getPlaylists = (signal) => request('/api/playlists', { signal, cache: 'no-store' });
+export function watchLibrary(onChange) {
+  const events = new EventSource('/api/library/events');
+  events.addEventListener('open', onChange);
+  events.addEventListener('library-change', onChange);
+  return () => events.close();
+}
+export const deleteSong = (id) => request(`/api/songs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export function createPlaylist(name) {
+  return request('/api/playlists', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+  });
+}
+
+export function setPlaylistSong(listId, songId, included) {
+  return request(`/api/playlists/${encodeURIComponent(listId)}/songs/${encodeURIComponent(songId)}`, {
+    method: included ? 'PUT' : 'DELETE',
+  });
+}
 
 export async function uploadSongs(files) {
   const body = new FormData();

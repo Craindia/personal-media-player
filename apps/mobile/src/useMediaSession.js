@@ -14,16 +14,31 @@ export function useMediaSession({ audio, song, previous, next, select, play, pau
 
   useEffect(() => {
     if (!session || !song || typeof MediaMetadata !== 'function') return;
-    const artwork = song.coverUrl
-      ? [{ src: song.coverUrl }, { src: '/icons/music-512.png', sizes: '512x512', type: 'image/png' }]
-      : [{ src: '/icons/music-512.png', sizes: '512x512', type: 'image/png' }];
-    session.metadata = new MediaMetadata({
+    const fallback = { src: new URL('/icons/music-512.png', location.origin).href, sizes: '512x512', type: 'image/png' };
+    const cover = song.coverUrl && { src: new URL(song.coverUrl, location.origin).href, type: song.coverType || '' };
+    const metadata = new MediaMetadata({
       title: song.title,
       artist: song.artist || '',
       album: song.album || '',
-      artwork,
+      artwork: [cover || fallback],
     });
-    return () => { session.metadata = null; };
+    session.metadata = metadata;
+
+    const image = cover && new Image();
+    if (image) {
+      image.onload = () => {
+        if (session.metadata !== metadata || !image.naturalWidth || !image.naturalHeight) return;
+        metadata.artwork = [{ ...cover, sizes: `${image.naturalWidth}x${image.naturalHeight}` }];
+      };
+      image.onerror = () => {
+        if (session.metadata === metadata) metadata.artwork = [fallback];
+      };
+      image.src = cover.src;
+    }
+    return () => {
+      if (image) image.onload = image.onerror = null;
+      session.metadata = null;
+    };
   }, [session, song]);
 
   useEffect(() => {

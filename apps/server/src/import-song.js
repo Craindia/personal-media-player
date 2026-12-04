@@ -8,38 +8,57 @@ const coverExtensions = new Map([
   ['image/png', '.png'],
   ['image/webp', '.webp'],
 ]);
+const coverTypes = new Map(Array.from(coverExtensions, ([type, extension]) => [extension, type]));
+
+export function coverMimeType(filename) {
+  return filename ? coverTypes.get(extname(filename).toLowerCase()) ?? null : null;
+}
+
+const audioFormats = new Map([
+  ['.mp3', { mime: 'audio/mpeg', matches: ({ container, codec }) =>
+    container === 'MPEG' && /^MPEG (1|2|2\.5) Layer 3$/.test(codec ?? '') }],
+  ['.wav', { mime: 'audio/wav', matches: ({ container, codec }) => container === 'WAVE' && Boolean(codec) }],
+  ['.flac', { mime: 'audio/flac', matches: ({ container }) => container === 'FLAC' }],
+]);
+
+export function audioMimeType(filename) {
+  return audioFormats.get(extname(filename).toLowerCase())?.mime;
+}
 
 export async function importSong(file, library) {
   const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
   const extension = extname(originalName);
+  const audioExtension = extension.toLowerCase();
+  const audioFormat = audioFormats.get(audioExtension);
   const pathsToRemove = [file.path];
 
   try {
-    if (extension.toLowerCase() !== '.mp3') {
-      return { error: '目前僅支援 MP3。' };
+    if (!audioFormat) {
+      return { error: '請使用 MP3、WAV 或 FLAC 音檔。' };
     }
 
     let metadata;
     try {
       metadata = await parseFile(file.path, { duration: true });
     } catch {
-      return { error: '無法解析 MP3 音訊。' };
+      return { error: '無法解析音訊檔案。' };
     }
 
     const { common, format } = metadata;
-    if (format.container !== 'MPEG' || !/^MPEG (1|2|2\.5) Layer 3$/.test(format.codec ?? '') ||
+    if (!audioFormat.matches(format) ||
         !Number.isFinite(format.duration) || format.duration <= 0) {
-      return { error: '無法辨識有效的 MP3 音訊。' };
+      return { error: '音訊無效，或檔案內容與副檔名不符。' };
     }
 
+    const artists = [...new Set((common.artists ?? []).map((artist) => artist.trim()).filter(Boolean))];
     const id = randomUUID();
     const song = {
       id,
       title: common.title?.trim() || basename(originalName, extension),
-      artist: common.artist?.trim() || null,
+      artist: artists.join('、') || common.artist?.trim() || null,
       album: common.album?.trim() || null,
       duration: format.duration,
-      audio_file: `${id}.mp3`,
+      audio_file: id + audioExtension,
       cover_file: null,
       created_at: new Date().toISOString(),
     };

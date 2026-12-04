@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getSongs } from '@personal-media-player/api';
-import { formatTime } from '@personal-media-player/player';
-import { Artwork } from './Artwork.jsx';
+import { getPlaylists, getSongs, watchLibrary } from '@personal-media-player/api';
 import { Player } from './Player.jsx';
 import { Upload } from './Upload.jsx';
+import { SongActions } from './SongActions.jsx';
+import { SongRow } from './SongRow.jsx';
 import { usePlayer } from './usePlayer.js';
 
 export function App() {
@@ -11,19 +11,25 @@ export function App() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const player = usePlayer();
+  const [playlists, setPlaylists] = useState([]);
+  const [listId, setListId] = useState('');
+  const [actionSong, setActionSong] = useState(null);
+  const [notice, setNotice] = useState('');
+  const player = usePlayer(songs);
 
   function refresh() {
     setRevision((value) => value + 1);
   }
 
   useEffect(() => {
+    const stopWatching = watchLibrary(refresh);
     function refreshWhenVisible() {
       if (document.visibilityState === 'visible') refresh();
     }
     document.addEventListener('visibilitychange', refreshWhenVisible);
     window.addEventListener('online', refreshWhenVisible);
     return () => {
+      stopWatching();
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       window.removeEventListener('online', refreshWhenVisible);
     };
@@ -31,9 +37,10 @@ export function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getSongs(controller.signal).then((data) => {
+    Promise.all([getSongs(controller.signal), getPlaylists(controller.signal)]).then(([data, lists]) => {
       if (controller.signal.aborted) return;
       setSongs(data);
+      setPlaylists(lists);
       setError('');
     }).catch((reason) => {
       if (!controller.signal.aborted) setError(reason.message || '無法讀取音樂庫。');
@@ -42,7 +49,10 @@ export function App() {
   }, [revision]);
 
   const search = query.trim().toLowerCase();
-  const visible = (songs ?? []).filter((song) =>
+  const currentList = playlists.find((list) => list.id === listId);
+  const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  const collection = currentList ? currentList.songIds.map((id) => songsById.get(id)).filter(Boolean) : songs ?? [];
+  const visible = collection.filter((song) =>
     [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(search)),
   );
 
@@ -58,30 +68,29 @@ export function App() {
           <div className="collection-heading">
             <h2 id="collection-title">歌曲</h2>
             <div className="library-actions">
+              <select aria-label="顯示播放清單" value={listId} onChange={(event) => setListId(event.target.value)}>
+                <option value="">全部歌曲</option>
+                {playlists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+              </select>
               <input type="search" value={query} placeholder="搜尋歌曲、歌手或專輯" aria-label="搜尋歌曲、歌手或專輯" onChange={(event) => setQuery(event.target.value)} />
               <button type="button" className="secondary" onClick={refresh}>重新整理</button>
             </div>
           </div>
           {error && <p role="alert" className="library-message errors">{error}</p>}
+          {notice && <p role="status" className="library-message">{notice}</p>}
           {!songs && !error && <p role="status" className="library-message">正在讀取歌曲…</p>}
-          {songs && !visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : '音樂庫目前沒有歌曲。'}</p>}
+          {songs && !visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : currentList ? '這個播放清單目前沒有歌曲。' : '音樂庫目前沒有歌曲。'}</p>}
           <ul className="song-list">
             {visible.map((song) => (
-              <li key={song.id}>
-                <button className="song-row" type="button" aria-current={player.song?.id === song.id ? 'true' : undefined} onClick={() => player.select(song, visible)}>
-                  <Artwork song={song} />
-                  <span className="song-text">
-                    <strong>{song.title}</strong>
-                    <span>{[song.artist || '未知歌手', song.album].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  <span className="song-duration">{formatTime(song.duration)}</span>
-                </button>
-              </li>
+              <SongRow key={song.id} song={song} active={player.song?.id === song.id}
+                onPlay={() => player.select(song, visible)} onActions={() => setActionSong(song)} />
             ))}
           </ul>
         </section>
       </main>
       <Player player={player} />
+      {actionSong && <SongActions song={actionSong} playlists={playlists} currentList={currentList}
+        onClose={() => setActionSong(null)} onChange={(message) => { setNotice(message); refresh(); }} />}
     </>
   );
 }

@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adjacentSong } from '@personal-media-player/player';
 import { useMediaSession } from './useMediaSession.js';
 
-export function usePlayer() {
+export function usePlayer(librarySongs) {
   const audio = useRef(null);
   const activeSong = useRef(null);
   const request = useRef(0);
@@ -12,6 +12,24 @@ export function usePlayer() {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!librarySongs) return;
+    const ids = new Set(librarySongs.map((item) => item.id));
+    setQueue((items) => items.some((item) => !ids.has(item.id)) ? items.filter((item) => ids.has(item.id)) : items);
+    if (!activeSong.current || ids.has(activeSong.current)) return;
+    activeSong.current = null;
+    request.current += 1;
+    const media = audio.current;
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+    setSong(null);
+    setPlaying(false);
+    setPosition(0);
+    setDuration(0);
+    setError('');
+  }, [librarySongs]);
 
   const play = useCallback(() => {
     const media = audio.current;

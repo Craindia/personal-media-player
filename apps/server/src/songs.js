@@ -1,7 +1,8 @@
 import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 import { Router } from 'express';
 import multer from 'multer';
-import { importSong } from './import-song.js';
+import { audioMimeType, coverMimeType, importSong } from './import-song.js';
 
 function describeSong(song) {
   return {
@@ -13,14 +14,15 @@ function describeSong(song) {
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
     coverUrl: song.cover_file ? `/api/songs/${song.id}/cover` : null,
+    coverType: coverMimeType(song.cover_file),
   };
 }
 
-export function songsRouter(library) {
+export function songsRouter(library, notifyChange) {
   const router = Router();
   const upload = multer({
     dest: library.uploads,
-    limits: { files: 20, fileSize: 50 * 1024 * 1024, fields: 0 },
+    limits: { files: 20, fields: 0 },
   });
 
   router.get('/', (req, res) => {
@@ -52,6 +54,7 @@ export function songsRouter(library) {
     const status = results.some((result) => result.song)
       ? 201
       : storageFailed ? 500 : 422;
+    if (status === 201) notifyChange();
     res.status(status).json({ results });
   });
 
@@ -64,9 +67,23 @@ export function songsRouter(library) {
 
   router.get('/:id', (req, res) => res.json(describeSong(res.locals.song)));
 
+  router.delete('/:id', async (req, res) => {
+    const song = library.deleteSong.get(req.params.id);
+    if (!song) return res.sendStatus(204);
+    notifyChange();
+    const files = [join(library.music, song.audio_file)];
+    if (song.cover_file) files.push(join(library.covers, song.cover_file));
+    const results = await Promise.allSettled(files.map((file) => rm(file, { force: true })));
+    for (const result of results) {
+      if (result.status === 'rejected') console.error(result.reason);
+    }
+    res.sendStatus(204);
+  });
+
   router.get('/:id/stream', (req, res) => {
-    res.type('audio/mpeg');
-    res.sendFile(join(library.music, res.locals.song.audio_file));
+    const { audio_file: filename } = res.locals.song;
+    res.type(audioMimeType(filename) ?? 'application/octet-stream');
+    res.sendFile(join(library.music, filename));
   });
 
   router.get('/:id/cover', (req, res) => {
