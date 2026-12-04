@@ -12,7 +12,22 @@ export function App() {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const player = usePlayer();
-  const refresh = () => setRevision((value) => value + 1);
+
+  function refresh() {
+    setRevision((value) => value + 1);
+  }
+
+  useEffect(() => {
+    function refreshWhenVisible() {
+      if (document.visibilityState === 'visible') refresh();
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('online', refreshWhenVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('online', refreshWhenVisible);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

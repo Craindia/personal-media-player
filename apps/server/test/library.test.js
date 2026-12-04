@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const entry = fileURLToPath(new URL('../src/index.js', import.meta.url));
 
-function startServer(storageDir) {
-  const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', STORAGE_DIR: storageDir },
+function startServer(storageDir, { host = '127.0.0.1', args = [] } = {}) {
+  const child = spawn(process.execPath, [entry, ...args], {
+    env: { ...process.env, HOST: host, PORT: '0', STORAGE_DIR: storageDir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exit = once(child, 'exit');
@@ -28,6 +28,21 @@ function startServer(storageDir) {
     },
   };
 }
+
+test('tailnet mode binds loopback even with a different configured host', { timeout: 5000 }, async () => {
+  const storage = await mkdtemp(join(tmpdir(), 'personal-media-tailnet-'));
+  const server = startServer(storage, { host: '0.0.0.0', args: ['--tailnet'] });
+  try {
+    const url = new URL(await server.address);
+    assert.equal(url.hostname, '127.0.0.1');
+    const response = await fetch(new URL('/api/health', url));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok' });
+  } finally {
+    await server.stop();
+    await rm(storage, { recursive: true, force: true });
+  }
+});
 
 function mp3Fixture() {
   // MPEG-1 Layer III frames used to exercise metadata parsing and byte ranges.

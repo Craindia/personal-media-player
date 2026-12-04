@@ -6,7 +6,8 @@
     "dev:mobile": "npm run dev --workspace @personal-media-player/mobile --",
     "build:mobile": "npm run build --workspace @personal-media-player/mobile",
     "dev:server": "npm run dev --workspace @personal-media-player/server",
-    "start:server": "npm start --workspace @personal-media-player/server"
+    "start:server": "npm start --workspace @personal-media-player/server",
+    "start:tailnet": "npm run start:tailnet --workspace @personal-media-player/server"
   },
   "workspaces": [
     "apps/*",

@@ -5,7 +5,7 @@ async function request(path, options) {
   return data;
 }
 
-export const getSongs = (signal) => request('/api/songs', { signal });
+export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-store' });
 
 export async function uploadSongs(files) {
   const body = new FormData();

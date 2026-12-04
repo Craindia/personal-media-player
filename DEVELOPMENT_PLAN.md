@@ -31,7 +31,13 @@
 
 ## 階段 2｜私人遠端、離線和桌面發行
 
-狀態為待開始。
+優先驗收跨網路音樂庫同步。以 Tailscale Serve 將私有 HTTPS 網址轉送至 Windows 本機 Express，沿用同來源網頁、API 及串流。播放器回到前景或重新連網時會重新取得歌曲清單。
+
+前端建置和後端整合測試已通過。測試確認即使設定對外監聽位址，tailnet 啟動模式仍只使用 `127.0.0.1`，並保留原有的音訊 Range 回應。
+
+Windows 與 iPhone 已加入同一個 tailnet，且已啟用私人 HTTPS Serve。從 Windows 透過 HTTPS 驗證播放器首頁、歌曲清單及 HTTP Range 音訊回應 `206`。
+
+跨網路驗收方法為在 Windows 匯入 MP3，讓 iPhone 關閉 Wi-Fi 並透過 4G/5G 與 Tailscale 開啟 HTTPS 網址，確認新歌出現，並能播放及跳轉。Windows 後端需保持執行。2026-12-05，使用者回報跨網路流程確認無問題。
 
 加入隨機與循環播放、播放清單、最愛、登入驗證、Tailscale 私人遠端串流、手機離線下載及 Electron 打包。部署時用 Docker Compose 掛載持久化儲存。
 

@@ -7,7 +7,7 @@ import { openLibrary } from './storage.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const storageDir = resolve(root, process.env.STORAGE_DIR || 'storage');
-const host = process.env.HOST || '127.0.0.1';
+const host = process.argv.includes('--tailnet') ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 3000);
 const library = openLibrary(storageDir);
 const app = express();

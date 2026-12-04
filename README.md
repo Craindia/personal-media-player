@@ -56,6 +56,31 @@ Express 會同時提供網頁、API 和音訊。保持服務執行，在同一�
 
 此階段的 Web App 透過 Wi-Fi 串流，播放時 Windows 後端需保持執行。驗收結束後可按 `Ctrl+C` 停止服務，再以 `Remove-Item Env:HOST` 清除目前視窗的設定。
 
+## 跨網路同步與播放
+
+Windows 和 iPhone 安裝 Tailscale，登入並加入同一個私人 tailnet。手機端的播放器仍由 Safari 或主畫面開啟。透過這個入口可以查詢、播放及匯入歌曲，請只讓有權存取音樂庫的 tailnet 成員連線。 [Tailscale 安裝指南](https://tailscale.com/docs/install)
+
+1. 停止原本的後端，在專案根目錄建置並啟動播放器。
+
+   ```powershell
+   npm run build:mobile
+   npm run start:tailnet
+   ```
+
+   啟動後會顯示 `http://127.0.0.1:3000`。這個指令固定監聽 Windows 本機，即使之前設定過內網 `HOST` 也可使用。Windows 上可直接開啟該網址匯入歌曲。
+
+2. 在另一個系統管理員 PowerShell 視窗啟用私人 HTTPS 入口。若後端顯示其他連接埠，請替換 `3000`。第一次啟用若出現同意連結，依提示開啟 tailnet 的 HTTPS 功能。 [Tailscale Serve 指令](https://tailscale.com/docs/reference/tailscale-cli/serve)
+
+   ```powershell
+   tailscale serve --bg http://127.0.0.1:3000
+   tailscale serve status
+   ```
+
+3. 確認輸出顯示僅供 tailnet 存取，並在 iPhone Safari 開啟輸出中的 `https://...ts.net`。若要從主畫面使用，請將這個 HTTPS 網址加入主畫面。
+4. 驗收時讓 iPhone 關閉 Wi-Fi，使用 4G/5G 並保持 Tailscale 連線。在 Windows 匯入一首新歌，回到 iPhone 播放器或點「重新整理」，確認新歌出現、可以播放且能跳轉進度。
+
+Windows 需保持開機並執行播放器後端。跨網路同步是從同一份 Windows 音樂庫讀取最新清單；離線下載另列於第二階段。停止 HTTPS 轉送可在系統管理員 PowerShell 執行 `tailscale serve --https=443 off`。 [Tailscale Serve 停用方式](https://tailscale.com/docs/reference/tailscale-cli/serve)
+
 ## API 與測試
 
 後端預設監聽 `127.0.0.1:3000`，執行資料保存在 `storage/`。可依 `.env.example` 建立根目錄的 `.env` 來調整主機、連接埠及儲存位置。
