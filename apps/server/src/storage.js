@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+const trackScanVersion = 2;
+
 export function openLibrary(storageDir) {
   const music = resolve(storageDir, 'music');
   const covers = resolve(storageDir, 'covers');
@@ -22,6 +24,9 @@ export function openLibrary(storageDir) {
       title TEXT NOT NULL,
       artist TEXT,
       album TEXT,
+      track_no INTEGER,
+      disc_no INTEGER,
+      track_scanned INTEGER NOT NULL DEFAULT 0,
       duration REAL,
       audio_file TEXT NOT NULL,
       cover_file TEXT,
@@ -40,8 +45,20 @@ export function openLibrary(storageDir) {
       PRIMARY KEY (playlist_id, song_id)
     );
     CREATE INDEX IF NOT EXISTS playlist_songs_song ON playlist_songs(song_id);
+    CREATE TABLE IF NOT EXISTS category_covers (
+      level TEXT NOT NULL,
+      club TEXT NOT NULL,
+      series TEXT NOT NULL,
+      cover_file TEXT NOT NULL,
+      PRIMARY KEY (level, club, series)
+    );
     INSERT OR IGNORE INTO playlists (id, name) VALUES ('watch-later', '稍後觀看');
   `);
+
+  const songColumns = new Set(db.prepare('PRAGMA table_info(songs)').all().map(({ name }) => name));
+  if (!songColumns.has('track_no')) db.exec('ALTER TABLE songs ADD COLUMN track_no INTEGER;');
+  if (!songColumns.has('disc_no')) db.exec('ALTER TABLE songs ADD COLUMN disc_no INTEGER;');
+  if (!songColumns.has('track_scanned')) db.exec('ALTER TABLE songs ADD COLUMN track_scanned INTEGER NOT NULL DEFAULT 0;');
 
   if (!db.prepare('PRAGMA table_info(playlists)').all().some(({ name }) => name === 'club')) {
     // Rebuild the unique key while preserving playlist IDs and their track links.
@@ -67,6 +84,32 @@ export function openLibrary(storageDir) {
     }
     db.exec('PRAGMA foreign_keys = ON;');
   }
+  if (!db.prepare('PRAGMA table_info(playlists)').all().some(({ name }) => name === 'cover_file')) {
+    db.exec('ALTER TABLE playlists ADD COLUMN cover_file TEXT;');
+  }
+
+  const getSong = db.prepare('SELECT * FROM songs WHERE id = ?');
+  const findPlaylist = db.prepare('SELECT id, name, club, series FROM playlists WHERE name = ? AND club = ? AND series = ?');
+  const createPlaylist = db.prepare('INSERT OR IGNORE INTO playlists (id, name, club, series) VALUES (?, ?, ?, ?)');
+  const addToPlaylist = db.prepare(`
+    INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id)
+    SELECT playlists.id, songs.id FROM playlists, songs WHERE playlists.id = ? AND songs.id = ?
+  `);
+
+  function assignBatch(newId, details, songIds) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (!songIds.every((id) => getSong.get(id))) return null;
+      const created = createPlaylist.run(newId, ...details).changes;
+      const work = findPlaylist.get(...details);
+      let changes = 0;
+      for (const id of songIds) changes += addToPlaylist.run(work.id, id).changes;
+      db.exec('COMMIT');
+      return { work, changes, created: Boolean(created) };
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+    }
+  }
 
   return {
     music,
@@ -74,7 +117,9 @@ export function openLibrary(storageDir) {
     uploads,
     close: () => db.close(),
     list: db.prepare('SELECT * FROM songs ORDER BY created_at DESC, id'),
-    get: db.prepare('SELECT * FROM songs WHERE id = ?'),
+    songsWithoutTrackScan: db.prepare(`SELECT id, audio_file FROM songs WHERE track_no IS NULL AND track_scanned < ${trackScanVersion}`),
+    saveTrackNumbers: db.prepare(`UPDATE songs SET track_no = ?, disc_no = ?, track_scanned = ${trackScanVersion} WHERE id = ? AND track_scanned < ${trackScanVersion}`),
+    get: getSong,
     editSong: db.prepare(`
       UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *
     `),
@@ -82,18 +127,27 @@ export function openLibrary(storageDir) {
     playlists: db.prepare("SELECT id, name, club, series FROM playlists ORDER BY id <> 'watch-later', club, series, name, id"),
     playlistSongs: db.prepare('SELECT playlist_id, song_id FROM playlist_songs ORDER BY rowid'),
     getPlaylist: db.prepare('SELECT id, name, club, series FROM playlists WHERE id = ?'),
-    findPlaylist: db.prepare('SELECT id, name, club, series FROM playlists WHERE name = ? AND club = ? AND series = ?'),
-    createPlaylist: db.prepare('INSERT OR IGNORE INTO playlists (id, name, club, series) VALUES (?, ?, ?, ?)'),
+    findPlaylist,
+    createPlaylist,
     editPlaylist: db.prepare('UPDATE playlists SET name = ?, club = ?, series = ? WHERE id = ?'),
-    addToPlaylist: db.prepare(`
-      INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id)
-      SELECT playlists.id, songs.id FROM playlists, songs WHERE playlists.id = ? AND songs.id = ?
+    addToPlaylist,
+    assignBatch,
+    categoryCovers: db.prepare('SELECT * FROM category_covers'),
+    getCategoryCover: db.prepare('SELECT cover_file FROM category_covers WHERE level = ? AND club = ? AND series = ?'),
+    setCategoryCover: db.prepare(`
+      INSERT INTO category_covers (level, club, series, cover_file) VALUES (?, ?, ?, ?)
+      ON CONFLICT (level, club, series) DO UPDATE SET cover_file = excluded.cover_file
     `),
+    removeCategoryCover: db.prepare('DELETE FROM category_covers WHERE level = ? AND club = ? AND series = ?'),
+    categoryExists: db.prepare("SELECT 1 FROM playlists WHERE id <> 'watch-later' AND club = ? AND (? = 'club' OR series = ?) LIMIT 1"),
+    workCovers: db.prepare("SELECT id, cover_file FROM playlists WHERE id <> 'watch-later' AND cover_file IS NOT NULL"),
+    getWorkCover: db.prepare("SELECT cover_file FROM playlists WHERE id = ? AND id <> 'watch-later'"),
+    setWorkCover: db.prepare("UPDATE playlists SET cover_file = ? WHERE id = ? AND id <> 'watch-later'"),
     inPlaylist: db.prepare('SELECT 1 FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
     removeFromPlaylist: db.prepare('DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
     insert: db.prepare(`
-      INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at, track_no, disc_no, track_scanned)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${trackScanVersion})
     `),
   };
 }

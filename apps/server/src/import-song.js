@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { parseFile } from 'music-metadata';
+import { trackNumbers } from './track-numbers.js';
 
 export const coverExtensions = new Map([
   ['image/jpeg', '.jpg'],
@@ -51,12 +52,15 @@ export async function importSong(file, library) {
     }
 
     const artists = [...new Set((common.artists ?? []).map((artist) => artist.trim()).filter(Boolean))];
+    const { track, disc } = trackNumbers(metadata);
     const id = randomUUID();
     const song = {
       id,
       title: common.title?.trim() || basename(originalName, extension),
       artist: artists.join('、') || common.artist?.trim() || null,
       album: common.album?.trim() || null,
+      track_no: track,
+      disc_no: disc,
       duration: format.duration,
       audio_file: id + audioExtension,
       cover_file: null,
@@ -76,7 +80,7 @@ export async function importSong(file, library) {
     pathsToRemove.push(audioPath);
     library.insert.run(
       song.id, song.title, song.artist, song.album, song.duration,
-      song.audio_file, song.cover_file, song.created_at,
+      song.audio_file, song.cover_file, song.created_at, song.track_no, song.disc_no,
     );
     pathsToRemove.length = 0;
     return { song };

@@ -33,13 +33,13 @@ export function Upload({ onImported }) {
     try {
       if (!accepted.length) return;
       const results = await uploadSongs(accepted);
-      let imported = 0;
+      const songIds = [];
       results.forEach((result, index) => {
-        if (result.song) imported += 1;
+        if (result.song) songIds.push(result.song.id);
         else failures.push(`${accepted[index].name}：${result.error}`);
       });
-      setMessage(`已匯入 ${imported} 首歌曲。`);
-      if (imported) onImported();
+      setMessage(`已匯入 ${songIds.length} 首歌曲。`);
+      if (songIds.length) onImported(songIds);
     } catch (error) {
       failures.push(error.message || '匯入失敗。');
     } finally {

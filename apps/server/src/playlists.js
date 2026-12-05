@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { json, Router } from 'express';
+import { addCategoryCoverRoutes } from './category-covers.js';
 
 function workDetails(body) {
   const { name, club = '', series = '' } = body ?? {};
@@ -9,6 +10,7 @@ function workDetails(body) {
 
 export function playlistsRouter(library, notifyChange) {
   const router = Router();
+  addCategoryCoverRoutes(router, library, notifyChange);
 
   router.get('/', (req, res) => {
     const lists = library.playlists.all().map((list) => ({ ...list, name: list.id === 'watch-later' ? '我的最愛' : list.name, songIds: [] }));
@@ -23,6 +25,20 @@ export function playlistsRouter(library, notifyChange) {
     const { changes } = library.createPlaylist.run(randomUUID(), ...details);
     if (changes) notifyChange();
     res.status(changes ? 201 : 200).json(library.findPlaylist.get(...details));
+  });
+
+  router.post('/batch', json({ limit: '16kb' }), (req, res) => {
+    const details = workDetails(req.body);
+    if (!details?.every(Boolean)) return res.status(400).json({ error: '請選擇或新增社團、系列與作品名稱。' });
+    const { songIds } = req.body;
+    if (!Array.isArray(songIds) || !songIds.length || songIds.length > 20 ||
+        songIds.some((id) => typeof id !== 'string' || !id || id.length > 100)) {
+      return res.status(400).json({ error: '每批可分類 1 至 20 首歌曲。' });
+    }
+    const result = library.assignBatch(randomUUID(), details, [...new Set(songIds)]);
+    if (!result) return res.status(409).json({ error: '這批匯入中有歌曲已被移除，尚未儲存分類。' });
+    if (result.created || result.changes) notifyChange();
+    res.status(result.created ? 201 : 200).json(result.work);
   });
 
   router.patch('/:listId', json({ limit: '4kb' }), (req, res) => {

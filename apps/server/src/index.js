@@ -6,6 +6,7 @@ import { songsRouter } from './songs.js';
 import { playlistsRouter } from './playlists.js';
 import { createLibraryEvents } from './library-events.js';
 import { openLibrary } from './storage.js';
+import { backfillTrackNumbers } from './track-numbers.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const storageDir = resolve(root, process.env.STORAGE_DIR || 'storage');
@@ -45,7 +46,7 @@ app.use((error, req, res, next) => {
     return res.status(404).json({ error: '找不到媒體檔案。' });
   }
 
-  if (['POST', 'PATCH'].includes(req.method) && /^(Multipart:|Unexpected end of form)/.test(error.message)) {
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && /^(Multipart:|Unexpected end of form)/.test(error.message)) {
     return res.status(400).json({ error: '上傳內容不完整或格式有誤。' });
   }
 
@@ -54,8 +55,15 @@ app.use((error, req, res, next) => {
   return res.status(500).json({ error: '伺服器處理失敗。' });
 });
 
-const server = app.listen(port, host, () => console.log(`http://${host}:${server.address().port}`));
-server.on('close', () => library.close());
+const backfill = new AbortController();
+const server = app.listen(port, host, () => {
+  console.log(`http://${host}:${server.address().port}`);
+  void backfillTrackNumbers(library, backfill.signal, events.publish).catch(console.error);
+});
+server.on('close', () => {
+  backfill.abort();
+  library.close();
+});
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     events.close();

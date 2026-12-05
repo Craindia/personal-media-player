@@ -7,6 +7,14 @@ async function request(path, options) {
 
 export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-store' });
 export const getPlaylists = (signal) => request('/api/playlists', { signal, cache: 'no-store' });
+export const getCategoryCovers = (signal) => request('/api/playlists/categories', { signal, cache: 'no-store' });
+
+export function changeCategoryCover({ level, club, series, workId }, file) {
+  const params = new URLSearchParams(level === 'work' ? { level, workId } : { level, club, series });
+  const form = file && new FormData();
+  form?.append('cover', file);
+  return request(`/api/playlists/category-cover?${params}`, { method: file ? 'PUT' : 'DELETE', body: form || undefined });
+}
 export function watchLibrary(onChange) {
   const events = new EventSource('/api/library/events');
   events.addEventListener('open', onChange);
@@ -19,6 +27,12 @@ export const updateSong = (id, form) => request(`/api/songs/${encodeURIComponent
 export function createPlaylist(details) {
   return request('/api/playlists', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
+  });
+}
+
+export function assignWorkBatch(details, songIds) {
+  return request('/api/playlists/batch', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...details, songIds }),
   });
 }
 

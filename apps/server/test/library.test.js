@@ -63,11 +63,13 @@ function id3Frame(id, payload) {
   return Buffer.concat([header, payload]);
 }
 
-function taggedFixture(audio) {
+function taggedFixture(audio, track = '2/12') {
   const body = Buffer.concat([
     id3Frame('TIT2', Buffer.from('\x00Tagged title')),
     id3Frame('TPE1', Buffer.from('\x00Test artist')),
     id3Frame('TALB', Buffer.from('\x00Test album')),
+    id3Frame('TRCK', Buffer.from('\x00' + track)),
+    id3Frame('TPOS', Buffer.from('\x001/2')),
     id3Frame('APIC', Buffer.concat([Buffer.from('\x00image/png\x00\x03\x00'), png])),
   ]);
   const length = [21, 14, 7, 0].map((shift) => (body.length >> shift) & 0x7f);
@@ -102,7 +104,7 @@ function flacFixture() {
     const bytes = Buffer.from(value);
     return Buffer.concat([number(bytes.length, bigEndian), bytes]);
   };
-  const tags = ['TITLE=測試曲名', 'ARTIST=演出者甲', 'ARTIST=演出者乙', 'ALBUM=測試專輯'];
+  const tags = ['TITLE=測試曲名', 'ARTIST=演出者甲', 'ARTIST=演出者乙', 'ALBUM=測試專輯', 'TRACKNUMBER=2', 'DISCNUMBER=1'];
   const comments = Buffer.concat([field('test'), number(tags.length), ...tags.map((tag) => field(tag))]);
   const picture = Buffer.concat([
     number(3, true), field('image/png', true), field('', true),
@@ -128,15 +130,20 @@ test('imports a batch, retains songs on restart, and serves requested ranges', {
     form.append('files', new Blob([audio], { type: 'audio/mpeg' }), '測試歌曲.mp3');
     form.append('files', new Blob(['invalid']), 'broken.mp3');
     form.append('files', new Blob([taggedFixture(audio)]), 'tagged.mp3');
+    form.append('files', new Blob([taggedFixture(audio, '0/12')]), 'track-zero.mp3');
     const upload = await fetch(url + '/api/songs/upload', { method: 'POST', body: form });
     assert.equal(upload.status, 201);
     const { results } = await upload.json();
     const { song } = results[0];
     assert.equal(song.title, '測試歌曲');
     assert.ok(song.duration > 0);
+    assert.equal(song.trackNumber, null);
     assert.ok(results[1].error);
     const tagged = results[2].song;
     assert.equal(tagged.title, 'Tagged title');
+    assert.equal(tagged.trackNumber, 2);
+    assert.equal(tagged.discNumber, 1);
+    assert.equal(results[3].song.trackNumber, 0);
     assert.equal(tagged.artist, 'Test artist');
     assert.equal(tagged.album, 'Test album');
     const cover = await fetch(url + tagged.coverUrl);
@@ -205,6 +212,8 @@ test('imports tagged WAV and FLAC, checks matching formats, and streams the orig
       assert.equal(song.title, fixture.title);
       assert.equal(song.artist, fixture.artist);
       assert.equal(song.album, fixture.album);
+      assert.equal(song.trackNumber, 2);
+      assert.equal(song.discNumber, 1);
       const saved = await fetch(url + '/api/songs/' + song.id);
       assert.deepEqual(await saved.json(), song);
       const cover = await fetch(url + song.coverUrl);

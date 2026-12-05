@@ -1,16 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { fileTypeFromBuffer } from 'file-type';
-import { coverExtensions } from './import-song.js';
+import { newCoverFilename, removeCover, writeCover } from './cover-files.js';
 
-export const maxCoverMiB = 10;
 const fields = ['title', 'artist', 'album'];
-
-async function removeCover(library, name) {
-  if (!name) return;
-  await rm(join(library.covers, name), { force: true }).catch(console.error);
-}
 
 export async function editSong(library, id, body, file) {
   const changes = {};
@@ -29,11 +19,9 @@ export async function editSong(library, id, body, file) {
   let committed = false;
   try {
     if (file) {
-      const type = await fileTypeFromBuffer(file.buffer).catch(() => null);
-      const extension = coverExtensions.get(type?.mime);
-      if (!extension) return { status: 422, error: '請選擇有效的 JPEG、PNG 或 WebP 圖片。' };
-      newCover = randomUUID() + extension;
-      await writeFile(join(library.covers, newCover), file.buffer, { flag: 'wx' });
+      newCover = await newCoverFilename(file.buffer);
+      if (!newCover) return { status: 422, error: '請選擇有效的 JPEG、PNG 或 WebP 圖片。' };
+      await writeCover(library, newCover, file.buffer);
     }
 
     const previous = library.get.get(id);

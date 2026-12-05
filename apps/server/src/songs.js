@@ -4,7 +4,8 @@ import { json, Router } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
 import { audioMimeType, coverMimeType, importSong } from './import-song.js';
-import { editSong, maxCoverMiB } from './edit-song.js';
+import { editSong } from './edit-song.js';
+import { maxCoverMiB } from './cover-files.js';
 
 function describeSong(song) {
   const coverVersion = song.cover_file && `?v=${encodeURIComponent(song.cover_file)}`;
@@ -13,6 +14,8 @@ function describeSong(song) {
     title: song.title,
     artist: song.artist,
     album: song.album,
+    trackNumber: song.track_no,
+    discNumber: song.disc_no,
     duration: song.duration,
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,

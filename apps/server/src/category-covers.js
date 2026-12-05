@@ -1,0 +1,90 @@
+import { join } from 'node:path';
+import multer from 'multer';
+import { maxCoverMiB, newCoverFilename, removeCover, writeCover } from './cover-files.js';
+
+function categoryAccess(library, { level, club, series = '', workId }) {
+  if (level === 'work' && typeof workId === 'string' && workId.length > 0 && workId.length <= 100) {
+    return {
+      exists: () => Boolean(library.getWorkCover.get(workId)),
+      get: () => library.getWorkCover.get(workId)?.cover_file,
+      set: (cover) => library.setWorkCover.run(cover, workId),
+    };
+  }
+  if (level !== 'club' && level !== 'series') return null;
+  if ([club, series].some((value) => typeof value !== 'string' || value.length > 80)) return null;
+  const key = [level, club, level === 'club' ? '' : series];
+  return {
+    exists: () => Boolean(library.categoryExists.get(club, level, key[2])),
+    get: () => library.getCategoryCover.get(...key)?.cover_file,
+    set: (cover) => cover ? library.setCategoryCover.run(...key, cover) : library.removeCategoryCover.run(...key),
+  };
+}
+
+export function addCategoryCoverRoutes(router, library, notifyChange) {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxCoverMiB * 1024 * 1024, files: 1, fields: 0 },
+  }).single('cover');
+
+  router.get('/categories', (_req, res) => {
+    const categoryCovers = library.categoryCovers.all().map(({ level, club, series, cover_file }) => ({
+      level, club, series,
+      coverUrl: `/api/playlists/category-cover?${new URLSearchParams({ level, club, series, v: cover_file })}`,
+    }));
+    const workCovers = library.workCovers.all().map(({ id, cover_file }) => ({
+      level: 'work', workId: id,
+      coverUrl: `/api/playlists/category-cover?${new URLSearchParams({ level: 'work', workId: id, v: cover_file })}`,
+    }));
+    res.json([...categoryCovers, ...workCovers]);
+  });
+
+  router.use('/category-cover', (req, res, next) => {
+    const category = categoryAccess(library, req.query);
+    if (!category) return res.status(400).json({ error: '請指定社團、系列或作品。' });
+    if (!category.exists()) return res.status(404).json({ error: '找不到這個分類。' });
+    res.locals.category = category;
+    next();
+  });
+
+  router.get('/category-cover', (_req, res) => {
+    const cover = res.locals.category.get();
+    if (!cover) return res.status(404).json({ error: '這個分類尚未設定封面。' });
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.sendFile(join(library.covers, cover));
+  });
+
+  router.put('/category-cover', (req, res, next) => {
+    upload(req, res, (error) => {
+      if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `封面圖片最多 ${maxCoverMiB} MiB。` });
+      next(error);
+    });
+  }, async (req, res) => {
+    const cover = req.file && await newCoverFilename(req.file.buffer);
+    if (!cover) return res.status(422).json({ error: '請選擇有效的 JPEG、PNG 或 WebP 圖片。' });
+    const category = res.locals.category;
+    let saved = false;
+    try {
+      await writeCover(library, cover, req.file.buffer);
+      if (!category.exists()) return res.status(404).json({ error: '找不到這個分類。' });
+      const previous = category.get();
+      category.set(cover);
+      saved = true;
+      notifyChange();
+      await removeCover(library, previous);
+      res.sendStatus(204);
+    } finally {
+      if (!saved) await removeCover(library, cover);
+    }
+  });
+
+  router.delete('/category-cover', async (_req, res) => {
+    const category = res.locals.category;
+    const cover = category.get();
+    if (cover) {
+      category.set(null);
+      notifyChange();
+      await removeCover(library, cover);
+    }
+    res.sendStatus(204);
+  });
+}
