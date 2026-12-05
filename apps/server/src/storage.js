@@ -52,6 +52,10 @@ export function openLibrary(storageDir) {
       cover_file TEXT NOT NULL,
       PRIMARY KEY (level, club, series)
     );
+    CREATE TABLE IF NOT EXISTS artist_covers (
+      artist TEXT PRIMARY KEY,
+      cover_file TEXT NOT NULL
+    );
     INSERT OR IGNORE INTO playlists (id, name) VALUES ('watch-later', '稍後觀看');
   `);
 
@@ -141,6 +145,19 @@ export function openLibrary(storageDir) {
     removeCategoryCover: db.prepare('DELETE FROM category_covers WHERE level = ? AND club = ? AND series = ?'),
     categoryExists: db.prepare("SELECT 1 FROM playlists WHERE id <> 'watch-later' AND club = ? AND (? = 'club' OR series = ?) LIMIT 1"),
     workCovers: db.prepare("SELECT id, cover_file FROM playlists WHERE id <> 'watch-later' AND cover_file IS NOT NULL"),
+    artistWorks: db.prepare(`
+      SELECT songs.artist, playlist_songs.playlist_id FROM songs
+      LEFT JOIN playlist_songs ON playlist_songs.song_id = songs.id AND playlist_songs.playlist_id <> 'watch-later'
+      WHERE songs.artist IS NOT NULL
+    `),
+    artistNames: db.prepare('SELECT DISTINCT artist FROM songs WHERE artist IS NOT NULL'),
+    artistCovers: db.prepare('SELECT artist, cover_file FROM artist_covers'),
+    getArtistCover: db.prepare('SELECT cover_file FROM artist_covers WHERE artist = ?'),
+    setArtistCover: db.prepare(`
+      INSERT INTO artist_covers (artist, cover_file) VALUES (?, ?)
+      ON CONFLICT (artist) DO UPDATE SET cover_file = excluded.cover_file
+    `),
+    removeArtistCover: db.prepare('DELETE FROM artist_covers WHERE artist = ?'),
     getWorkCover: db.prepare("SELECT cover_file FROM playlists WHERE id = ? AND id <> 'watch-later'"),
     setWorkCover: db.prepare("UPDATE playlists SET cover_file = ? WHERE id = ? AND id <> 'watch-later'"),
     inPlaylist: db.prepare('SELECT 1 FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),

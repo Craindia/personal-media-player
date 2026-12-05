@@ -2,12 +2,21 @@ import { join } from 'node:path';
 import multer from 'multer';
 import { maxCoverMiB, newCoverFilename, removeCover, writeCover } from './cover-files.js';
 
-function categoryAccess(library, { level, club, series = '', workId }) {
+const artistNames = (value) => value.split('、').map((name) => name.trim()).filter(Boolean);
+
+function categoryAccess(library, { level, club, series = '', workId, artist }) {
   if (level === 'work' && typeof workId === 'string' && workId.length > 0 && workId.length <= 100) {
     return {
       exists: () => Boolean(library.getWorkCover.get(workId)),
       get: () => library.getWorkCover.get(workId)?.cover_file,
       set: (cover) => library.setWorkCover.run(cover, workId),
+    };
+  }
+  if (level === 'artist' && typeof artist === 'string' && artist.length > 0) {
+    return {
+      exists: () => library.artistNames.all().some((row) => artistNames(row.artist).includes(artist)),
+      get: () => library.getArtistCover.get(artist)?.cover_file,
+      set: (cover) => cover ? library.setArtistCover.run(artist, cover) : library.removeArtistCover.run(artist),
     };
   }
   if (level !== 'club' && level !== 'series') return null;
@@ -35,12 +44,27 @@ export function addCategoryCoverRoutes(router, library, notifyChange) {
       level: 'work', workId: id,
       coverUrl: `/api/playlists/category-cover?${new URLSearchParams({ level: 'work', workId: id, v: cover_file })}`,
     }));
-    res.json([...categoryCovers, ...workCovers]);
+    const artistWorks = new Map();
+    for (const { artist, playlist_id } of library.artistWorks.all()) {
+      for (const name of artistNames(artist)) {
+        if (!artistWorks.has(name)) artistWorks.set(name, new Set());
+        if (playlist_id) artistWorks.get(name).add(playlist_id);
+      }
+    }
+    const artistImages = new Map(library.artistCovers.all().map(({ artist, cover_file }) => [artist, cover_file]));
+    const artists = [...artistWorks].sort(([left], [right]) => left.localeCompare(right, 'zh-Hant')).map(([artist, workIds]) => {
+      const file = artistImages.get(artist);
+      return {
+        level: 'artist', artist, workIds: [...workIds],
+        coverUrl: file ? `/api/playlists/category-cover?${new URLSearchParams({ level: 'artist', artist, v: file })}` : null,
+      };
+    });
+    res.json([...categoryCovers, ...workCovers, ...artists]);
   });
 
   router.use('/category-cover', (req, res, next) => {
     const category = categoryAccess(library, req.query);
-    if (!category) return res.status(400).json({ error: '請指定社團、系列或作品。' });
+    if (!category) return res.status(400).json({ error: '請指定社團、系列、作品或聲優。' });
     if (!category.exists()) return res.status(404).json({ error: '找不到這個分類。' });
     res.locals.category = category;
     next();

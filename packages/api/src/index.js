@@ -9,8 +9,11 @@ export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-s
 export const getPlaylists = (signal) => request('/api/playlists', { signal, cache: 'no-store' });
 export const getCategoryCovers = (signal) => request('/api/playlists/categories', { signal, cache: 'no-store' });
 
-export function changeCategoryCover({ level, club, series, workId }, file) {
-  const params = new URLSearchParams(level === 'work' ? { level, workId } : { level, club, series });
+export function changeCategoryCover({ level, club, series, workId, artist }, file) {
+  const params = new URLSearchParams({ level });
+  if (level === 'work') params.set('workId', workId);
+  else if (level === 'artist') params.set('artist', artist);
+  else { params.set('club', club); params.set('series', series); }
   const form = file && new FormData();
   form?.append('cover', file);
   return request(`/api/playlists/category-cover?${params}`, { method: file ? 'PUT' : 'DELETE', body: form || undefined });

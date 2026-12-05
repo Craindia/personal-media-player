@@ -18,7 +18,6 @@ const pages = [
 ];
 const libraryViews = [['works', '作品'], ['clubs', '社團'], ['artists', '聲優'], ['favorites', '我的最愛'], ['downloads', '下載']];
 const currentPage = () => pages.find(([id]) => location.hash === `#${id}`)?.[0] ?? 'library';
-const songArtists = (song) => (song.artist ?? '').split('、').map((name) => name.trim()).filter(Boolean);
 
 export function App() {
   const [songs, setSongs] = useState(null);
@@ -28,7 +27,6 @@ export function App() {
   const [playlists, setPlaylists] = useState([]);
   const [covers, setCovers] = useState([]);
   const [view, setView] = useState('works');
-  const [artist, setArtist] = useState('');
   const [page, setPage] = useState(currentPage);
   const [action, setAction] = useState(null);
   const [notice, setNotice] = useState('');
@@ -76,13 +74,10 @@ export function App() {
 
   const search = query.trim().toLowerCase();
   const works = playlists.filter((list) => list.id !== 'watch-later');
-  const artists = [...new Set((songs ?? []).flatMap(songArtists))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
   const favorites = playlists.find((list) => list.id === 'watch-later');
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
   const editedSong = songsById.get(editorId);
-  const collection = view === 'works' ? songs ?? [] : view === 'artists'
-    ? (songs ?? []).filter((song) => !artist || songArtists(song).includes(artist))
-    : (favorites?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean);
+  const collection = (favorites?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean);
   const visible = sortSongs(collection.filter((song) =>
     [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(search)),
   ));
@@ -130,16 +125,9 @@ export function App() {
               <button key={key} type="button" aria-pressed={view === key} onClick={() => selectView(key)}>{label}</button>
             ))}
           </div>
-          {view === 'clubs' && songs && <ClubBrowser works={works} covers={covers} songsById={songsById} player={player}
+          {(view === 'works' || view === 'clubs' || view === 'artists') && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
             onActions={(song, list) => setAction({ song, list })} onSaved={(message) => { setNotice(message); refresh(); }} />}
-          {view === 'artists' && <div className="directory-picker">
-            <label htmlFor="artist-directory">聲優</label>
-            <select id="artist-directory" value={artist} onChange={(event) => setArtist(event.target.value)}>
-              <option value="">所有聲優</option>
-              {artists.map((name) => <option key={name}>{name}</option>)}
-            </select>
-          </div>}
-          {(view === 'artists' || view === 'favorites') && <div className="collection-heading">
+          {view === 'favorites' && <div className="collection-heading">
             <h2>歌曲</h2>
             <div className="library-actions">
               <input type="search" value={query} placeholder="搜尋歌曲、聲優或專輯" aria-label="搜尋歌曲、聲優或專輯" onChange={(event) => setQuery(event.target.value)} />
@@ -148,8 +136,8 @@ export function App() {
           </div>}
           {!songs && !error && view !== 'downloads' && <p role="status" className="library-message">正在讀取歌曲…</p>}
           {view === 'downloads' && <p className="library-message">目前沒有已下載的內容。</p>}
-          {view !== 'clubs' && view !== 'downloads' && <>
-            {songs && !visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : view === 'favorites' ? '目前沒有收藏的歌曲。' : '目前沒有歌曲。'}</p>}
+          {view === 'favorites' && <>
+            {songs && !visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : '目前沒有收藏的歌曲。'}</p>}
             <ul className="song-list" aria-label="歌曲一覽">
               {visible.map((song) => (
                 <SongRow key={song.id} song={song} active={player.song?.id === song.id}

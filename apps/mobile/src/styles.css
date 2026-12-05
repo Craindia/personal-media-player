@@ -50,11 +50,6 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 }
 .library-tabs button[aria-pressed=true] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 650; }
 .library-tabs button:focus-visible { outline-offset: -3px; }
-.directory-picker { display: grid; gap: 6px; max-width: 320px; margin-bottom: 16px; }
-.directory-picker select {
-  width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--line);
-  border-radius: 8px; font: inherit; color: inherit; background: var(--panel);
-}
 .work-toolbar { margin-bottom: 14px; }
 .category-path { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 14px; overflow-wrap: anywhere; }
 .category-path button { min-height: 44px; padding: 4px; border: 0; background: none; color: var(--accent); text-align: left; }
@@ -68,6 +63,7 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .category-card-art { display: block; width: 100%; aspect-ratio: 4 / 3; background: #242922; }
 .category-card-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .category-card-name { padding: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.category-card-context { margin: -5px 10px 10px; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .series-work :is(.desktop-work-edit, .work-editor) { margin-bottom: 12px; }
 @media (hover: none), (pointer: coarse) {
   .series-work :is(.desktop-work-edit, .work-editor) { display: none; }
