@@ -15,28 +15,26 @@ export function useMediaSession({ audio, song, previous, next, select, play, pau
   useEffect(() => {
     if (!session || !song || typeof MediaMetadata !== 'function') return;
     const fallback = { src: new URL('/icons/music-512.png', location.origin).href, sizes: '512x512', type: 'image/png' };
-    const cover = song.coverUrl && { src: new URL(song.coverUrl, location.origin).href, type: song.coverType || '' };
-    const metadata = new MediaMetadata({
+    const cover = song.artworkUrl && {
+      src: new URL(song.artworkUrl, location.origin).href, sizes: '512x512', type: 'image/jpeg',
+    };
+    const metadata = {
       title: song.title,
       artist: song.artist || '',
       album: song.album || '',
-      artwork: [cover || fallback],
-    });
-    session.metadata = metadata;
+    };
+    const active = new MediaMetadata({ ...metadata, artwork: [cover || fallback] });
+    session.metadata = active;
 
     const image = cover && new Image();
     if (image) {
-      image.onload = () => {
-        if (session.metadata !== metadata || !image.naturalWidth || !image.naturalHeight) return;
-        metadata.artwork = [{ ...cover, sizes: `${image.naturalWidth}x${image.naturalHeight}` }];
-      };
       image.onerror = () => {
-        if (session.metadata === metadata) metadata.artwork = [fallback];
+        if (session.metadata === active) session.metadata = new MediaMetadata({ ...metadata, artwork: [fallback] });
       };
       image.src = cover.src;
     }
     return () => {
-      if (image) image.onload = image.onerror = null;
+      if (image) image.onerror = null;
       session.metadata = null;
     };
   }, [session, song]);
@@ -61,8 +59,11 @@ export function useMediaSession({ audio, song, previous, next, select, play, pau
   useEffect(() => {
     if (!session || !('playbackState' in session)) return;
     session.playbackState = song ? (playing ? 'playing' : 'paused') : 'none';
-    return () => { session.playbackState = 'none'; };
   }, [session, song, playing]);
+
+  useEffect(() => () => {
+    if (session && 'playbackState' in session) session.playbackState = 'none';
+  }, [session]);
 
   useEffect(() => {
     if (typeof session?.setPositionState !== 'function') return;

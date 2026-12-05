@@ -2,5 +2,28 @@
   "name": "@personal-media-player/desktop",
   "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "main": "main.js",
+  "description": "Windows desktop client for Personal Media Player",
+  "author": "Personal Media Player",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win msi --x64",
+    "build:signed": "electron-builder --win msi --x64 --config.forceCodeSigning=true --config.directories.output=release/signed"
+  },
+  "build": {
+    "appId": "local.personal-media-player.desktop",
+    "productName": "Personal Media Player",
+    "files": ["main.js"],
+    "directories": { "output": "release" },
+    "win": { "icon": "../mobile/public/icons/music-512.png" },
+    "msi": {
+      "artifactName": "PersonalMediaPlayer-Setup-${version}-${arch}.${ext}",
+      "additionalLightArgs": ["-sval", "-dcl:mszip"]
+    }
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  }
 }

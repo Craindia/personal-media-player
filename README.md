@@ -10,6 +10,18 @@
 
 ## 使用播放器
 
+### Windows 桌面版
+
+啟動 Docker Desktop 並確認播放器容器正在執行，再執行 `PersonalMediaPlayer-Setup-0.1.0-x64.msi`。安裝後可從開始功能表開啟 Personal Media Player。桌面版透過 `http://127.0.0.1:3001/` 使用同一份音樂庫，iPhone 仍透過既有 Tailscale 網址連線。
+
+在專案根目錄執行 `npm ci` 與 `npm run build:desktop`，可在 `apps/desktop/release/` 產生 Windows x64 安裝檔。使用 `npm run dev:desktop` 可直接開啟開發版桌面視窗，驗證是否能讀取現有音樂庫、選檔和播放。
+
+目前的安裝檔未簽章。若 Windows 的 Smart App Control 封鎖程式，正式發行須使用受信任的程式碼簽章。打包設定略過本機政策封鎖的 WiX ICE 自動驗證，實際安裝與啟動需另行驗收。
+
+設定受信任的簽章憑證或簽章服務後，在專案根目錄執行 `npm run build:desktop:signed`。簽章版會輸出至 `apps/desktop/release/signed/`，無法簽章時建置會失敗。安裝前以 PowerShell 的 `Get-AuthenticodeSignature` 分別檢查 MSI 與 `win-unpacked/Personal Media Player.exe`，確認兩者的狀態皆為 `Valid`。簽章憑證、私密金鑰及登入資料應透過簽章工具或安全的本機設定提供。
+
+### Windows 瀏覽器開發模式
+
 在專案根目錄安裝依賴並啟動後端：
 
 ```powershell
@@ -28,6 +40,8 @@ npm run dev:mobile
 播放器會讀取音檔內可辨識的標題、參與演出者、專輯與 JPEG、PNG 或 WebP 封面。多位演出者會一起顯示，也可用任一演出者搜尋。缺少標題時使用檔名。WAV 可透過內嵌 ID3 提供封面，檔案缺少封面時會顯示預設圖示。
 
 長按歌曲或按曲目右側的「⋯」，可加入「稍後觀看」、加入既有或新建的播放清單，或確認後刪除歌曲。歌曲區上方可切換清單。從清單移除只影響該清單，刪除歌曲則會從音樂庫及所有清單移除，並刪除對應音檔和封面。
+
+按「編輯工具」選擇已匯入的歌曲，或從曲目「⋯」選「編輯歌曲資料」，即可修改標題、參與演出者、專輯，以及上傳、更換或移除封面。將圖片拖到封面預覽區或選擇檔案，即可預覽。封面支援 JPEG、PNG、WebP，每張最多 10 MiB。儲存後會同步至其他裝置及正在播放的曲目，資料保存於音樂庫，原始音檔內容保持原樣。
 
 ## 在同一個 Wi-Fi 測試 iPhone
 
@@ -58,7 +72,7 @@ Express 會同時提供網頁、API 和音訊。保持服務執行，在同一�
 3. 在鎖定畫面或控制中心確認曲名、歌手、封面及播放或暫停。選擇清單中間一首歌，確認上一首與下一首。如果顯示進度控制，一併測試跳轉。
 4. 記錄 iOS 版本、開啟方式，以及哪些控制可用。若內網 HTTP 的結果受限，在 iPhone 信任的同來源 HTTPS 入口重測。
 
-建議用 Tailscale HTTPS 網址驗證鎖屏封面。播放器會優先傳送歌曲的內嵌封面，沒有封面或圖片載入失敗時使用播放器圖示。
+建議用 Tailscale HTTPS 網址驗證鎖屏封面。播放器將目前的歌曲封面等比例置中裁切為 512 × 512 JPEG，提供給系統媒體控制。沒有封面或圖片載入失敗時使用播放器圖示。鎖定畫面與控制中心須分別檢查，並記錄系統版本和開啟方式。
 
 此階段的 Web App 透過 Wi-Fi 串流，播放時 Windows 後端需保持執行。驗收結束後可按 `Ctrl+C` 停止服務，再以 `Remove-Item Env:HOST` 清除目前視窗的設定。
 

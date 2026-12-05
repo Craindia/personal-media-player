@@ -15,9 +15,15 @@ export function usePlayer(librarySongs) {
 
   useEffect(() => {
     if (!librarySongs) return;
-    const ids = new Set(librarySongs.map((item) => item.id));
-    setQueue((items) => items.some((item) => !ids.has(item.id)) ? items.filter((item) => ids.has(item.id)) : items);
-    if (!activeSong.current || ids.has(activeSong.current)) return;
+    const byId = new Map(librarySongs.map((item) => [item.id, item]));
+    setQueue((items) => items.length ? items.map((item) => byId.get(item.id)).filter(Boolean) : items);
+    if (!activeSong.current) return;
+    const current = byId.get(activeSong.current);
+    if (current) {
+      setSong((item) => item && item.title === current.title && item.artist === current.artist &&
+        item.album === current.album && item.coverUrl === current.coverUrl && item.artworkUrl === current.artworkUrl ? item : current);
+      return;
+    }
     activeSong.current = null;
     request.current += 1;
     const media = audio.current;

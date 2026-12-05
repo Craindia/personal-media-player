@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm ci --no-audit --no-fund
+RUN npm ci --workspace @personal-media-player/mobile --workspace @personal-media-player/server --no-audit --no-fund
 RUN npm run build:mobile
 RUN npm prune --omit=dev --no-audit --no-fund
 

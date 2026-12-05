@@ -45,7 +45,7 @@ app.use((error, req, res, next) => {
     return res.status(404).json({ error: '找不到媒體檔案。' });
   }
 
-  if (req.method === 'POST' && /^Multipart:|^Unexpected end of form/.test(error.message)) {
+  if (['POST', 'PATCH'].includes(req.method) && /^(Multipart:|Unexpected end of form)/.test(error.message)) {
     return res.status(400).json({ error: '上傳內容不完整或格式有誤。' });
   }
 

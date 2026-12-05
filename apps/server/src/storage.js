@@ -47,6 +47,9 @@ export function openLibrary(storageDir) {
     close: () => db.close(),
     list: db.prepare('SELECT * FROM songs ORDER BY created_at DESC, id'),
     get: db.prepare('SELECT * FROM songs WHERE id = ?'),
+    editSong: db.prepare(`
+      UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *
+    `),
     deleteSong: db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file'),
     playlists: db.prepare("SELECT id, name FROM playlists ORDER BY id <> 'watch-later', name, id"),
     playlistSongs: db.prepare('SELECT playlist_id, song_id FROM playlist_songs ORDER BY rowid'),

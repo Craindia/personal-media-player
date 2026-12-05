@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPlaylist, deleteSong, setPlaylistSong } from '@personal-media-player/api';
 
-export function SongActions({ song, playlists, currentList, onClose, onChange }) {
+export function SongActions({ song, playlists, currentList, onClose, onChange, onEdit }) {
   const dialog = useRef(null);
   const [mode, setMode] = useState('actions');
   const [target, setTarget] = useState('');
@@ -36,6 +36,7 @@ export function SongActions({ song, playlists, currentList, onClose, onChange })
     }}>
       <h2 id="song-actions-title">{song.title}</h2>
       {mode === 'actions' && <div className="song-action-buttons">
+        <button type="button" disabled={busy} onClick={onEdit}>編輯歌曲資料</button>
         <button type="button" disabled={busy} onClick={() => apply(() => setPlaylistSong('watch-later', song.id, true), '已加入稍後觀看。')}>加入稍後觀看</button>
         <button type="button" disabled={busy} onClick={() => { setError(''); setMode('playlist'); }}>加入播放清單</button>
         {currentList && <button type="button" disabled={busy} onClick={() => apply(() => setPlaylistSong(currentList.id, song.id, false), '已從播放清單移除。')}>從這個播放清單移除</button>}

@@ -4,6 +4,7 @@ import { Player } from './Player.jsx';
 import { Upload } from './Upload.jsx';
 import { SongActions } from './SongActions.jsx';
 import { SongRow } from './SongRow.jsx';
+import { SongEditor } from './SongEditor.jsx';
 import { usePlayer } from './usePlayer.js';
 
 export function App() {
@@ -15,6 +16,7 @@ export function App() {
   const [listId, setListId] = useState('');
   const [actionSong, setActionSong] = useState(null);
   const [notice, setNotice] = useState('');
+  const [editorId, setEditorId] = useState(null);
   const player = usePlayer(songs);
 
   function refresh() {
@@ -51,6 +53,7 @@ export function App() {
   const search = query.trim().toLowerCase();
   const currentList = playlists.find((list) => list.id === listId);
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  const editedSong = songsById.get(editorId);
   const collection = currentList ? currentList.songIds.map((id) => songsById.get(id)).filter(Boolean) : songs ?? [];
   const visible = collection.filter((song) =>
     [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(search)),
@@ -62,8 +65,19 @@ export function App() {
         <header className="page-header">
           <h1>音樂庫</h1>
           {songs && <p>{songs.length} 首歌曲</p>}
+          <button type="button" className="secondary" aria-expanded={editorId !== null} onClick={() => setEditorId(editorId === null ? '' : null)}>編輯工具</button>
         </header>
         <Upload onImported={refresh} />
+        {editorId !== null && <section className="collection song-editor" aria-labelledby="song-editor-title">
+          <h2 id="song-editor-title">編輯工具</h2>
+          <label>選擇要編輯的歌曲<select value={editedSong?.id || ''} onChange={(event) => setEditorId(event.target.value)}>
+            <option value="">請選擇歌曲</option>
+            {(songs ?? []).map((song) => <option key={song.id} value={song.id}>{[song.title, song.artist, song.album].filter(Boolean).join(' · ')}</option>)}
+          </select></label>
+          {editedSong && <SongEditor key={editedSong.id} song={editedSong} onSaved={() => {
+            setEditorId(''); setNotice('已儲存歌曲資料。'); refresh();
+          }} />}
+        </section>}
         <section className="collection" aria-labelledby="collection-title">
           <div className="collection-heading">
             <h2 id="collection-title">歌曲</h2>
@@ -90,6 +104,7 @@ export function App() {
       </main>
       <Player player={player} />
       {actionSong && <SongActions song={actionSong} playlists={playlists} currentList={currentList}
+        onEdit={() => { setEditorId(actionSong.id); setActionSong(null); requestAnimationFrame(() => document.getElementById('song-editor-title')?.scrollIntoView()); }}
         onClose={() => setActionSong(null)} onChange={(message) => { setNotice(message); refresh(); }} />}
     </>
   );
