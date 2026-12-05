@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { json, Router } from 'express';
 import multer from 'multer';
@@ -16,6 +16,7 @@ function describeSong(song) {
     duration: song.duration,
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
+    downloadUrl: `/api/songs/${song.id}/download`,
     coverUrl: coverVersion ? `/api/songs/${song.id}/cover${coverVersion}` : null,
     artworkUrl: coverVersion ? `/api/songs/${song.id}/artwork.jpg${coverVersion}&fit=cover` : null,
     coverType: coverMimeType(song.cover_file),
@@ -104,6 +105,13 @@ export function songsRouter(library, notifyChange) {
     const { audio_file: filename } = res.locals.song;
     res.type(audioMimeType(filename) ?? 'application/octet-stream');
     res.sendFile(join(library.music, filename));
+  });
+
+  router.get('/:id/download', (req, res) => {
+    const { title, audio_file: filename } = res.locals.song;
+    const safeTitle = Array.from(title).slice(0, 120).join('')
+      .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_').replace(/[. ]+$/g, '');
+    res.download(join(library.music, filename), `${safeTitle || 'audio'}${extname(filename)}`);
   });
 
   router.get('/:id/cover', (req, res) => {

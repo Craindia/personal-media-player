@@ -32,7 +32,7 @@ export function SongRow({ song, active, onPlay, onActions }) {
         <Artwork song={song} />
         <span className="song-text">
           <strong>{song.title}</strong>
-          <span>{[song.artist || '未知歌手', song.album].filter(Boolean).join(' · ')}</span>
+          <span>{[song.artist || '未知聲優', song.album].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="song-duration">{formatTime(song.duration)}</span>
       </button>

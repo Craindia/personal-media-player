@@ -17,7 +17,7 @@ export async function editSong(library, id, body, file) {
   for (const field of fields) {
     if (!Object.hasOwn(body, field)) continue;
     if (typeof body[field] !== 'string' || body[field].trim().length > 500) {
-      return { status: 400, error: '標題、演出者和專輯各限 500 個字元。' };
+      return { status: 400, error: '標題、聲優和專輯各限 500 個字元。' };
     }
     changes[field] = body[field].trim();
   }

@@ -10,7 +10,7 @@ export function Player({ player }) {
         <Artwork song={song} />
         <div className="song-text">
           <strong>{song?.title ?? '尚未選擇歌曲'}</strong>
-          {song && <span>{song.artist || '未知歌手'}</span>}
+          {song && <span>{song.artist || '未知聲優'}</span>}
         </div>
       </div>
       <div className="play-controls">

@@ -16,9 +16,15 @@ export function watchLibrary(onChange) {
 export const deleteSong = (id) => request(`/api/songs/${encodeURIComponent(id)}`, { method: 'DELETE' });
 export const updateSong = (id, form) => request(`/api/songs/${encodeURIComponent(id)}`, { method: 'PATCH', body: form });
 
-export function createPlaylist(name) {
+export function createPlaylist(details) {
   return request('/api/playlists', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
+  });
+}
+
+export function updatePlaylist(id, details) {
+  return request(`/api/playlists/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(details),
   });
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { updateSong } from '@personal-media-player/api';
 
-const fields = [['title', '歌曲標題'], ['artist', '參與演出者'], ['album', '專輯']];
+const fields = [['title', '歌曲標題'], ['artist', '聲優'], ['album', '專輯']];
 
 export function SongEditor({ song, onSaved }) {
   const [original] = useState(() => ({ title: song.title, artist: song.artist || '', album: song.album || '' }));

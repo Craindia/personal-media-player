@@ -29,7 +29,10 @@ export function openLibrary(storageDir) {
     );
     CREATE TABLE IF NOT EXISTS playlists (
       id TEXT PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE
+      name TEXT NOT NULL,
+      club TEXT NOT NULL DEFAULT '',
+      series TEXT NOT NULL DEFAULT '',
+      UNIQUE (club, series, name)
     );
     CREATE TABLE IF NOT EXISTS playlist_songs (
       playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -39,6 +42,31 @@ export function openLibrary(storageDir) {
     CREATE INDEX IF NOT EXISTS playlist_songs_song ON playlist_songs(song_id);
     INSERT OR IGNORE INTO playlists (id, name) VALUES ('watch-later', '稍後觀看');
   `);
+
+  if (!db.prepare('PRAGMA table_info(playlists)').all().some(({ name }) => name === 'club')) {
+    // Rebuild the unique key while preserving playlist IDs and their track links.
+    db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;');
+    try {
+      db.exec(`
+        CREATE TABLE playlists_new (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          club TEXT NOT NULL DEFAULT '',
+          series TEXT NOT NULL DEFAULT '',
+          UNIQUE (club, series, name)
+        );
+        INSERT INTO playlists_new (id, name) SELECT id, name FROM playlists;
+        DROP TABLE playlists;
+        ALTER TABLE playlists_new RENAME TO playlists;
+        COMMIT;
+      `);
+    } catch (error) {
+      db.exec('ROLLBACK;');
+      db.close();
+      throw error;
+    }
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
 
   return {
     music,
@@ -51,10 +79,12 @@ export function openLibrary(storageDir) {
       UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *
     `),
     deleteSong: db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file'),
-    playlists: db.prepare("SELECT id, name FROM playlists ORDER BY id <> 'watch-later', name, id"),
+    playlists: db.prepare("SELECT id, name, club, series FROM playlists ORDER BY id <> 'watch-later', club, series, name, id"),
     playlistSongs: db.prepare('SELECT playlist_id, song_id FROM playlist_songs ORDER BY rowid'),
-    findPlaylist: db.prepare('SELECT id, name FROM playlists WHERE name = ?'),
-    createPlaylist: db.prepare('INSERT OR IGNORE INTO playlists (id, name) VALUES (?, ?)'),
+    getPlaylist: db.prepare('SELECT id, name, club, series FROM playlists WHERE id = ?'),
+    findPlaylist: db.prepare('SELECT id, name, club, series FROM playlists WHERE name = ? AND club = ? AND series = ?'),
+    createPlaylist: db.prepare('INSERT OR IGNORE INTO playlists (id, name, club, series) VALUES (?, ?, ?, ?)'),
+    editPlaylist: db.prepare('UPDATE playlists SET name = ?, club = ?, series = ? WHERE id = ?'),
     addToPlaylist: db.prepare(`
       INSERT OR IGNORE INTO playlist_songs (playlist_id, song_id)
       SELECT playlists.id, songs.id FROM playlists, songs WHERE playlists.id = ? AND songs.id = ?
