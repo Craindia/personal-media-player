@@ -7,6 +7,7 @@ export function usePlayer(librarySongs) {
   const activeSong = useRef(null);
   const request = useRef(0);
   const [song, setSong] = useState(null);
+  const [workId, setWorkId] = useState(null);
   const [queue, setQueue] = useState([]);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -31,6 +32,7 @@ export function usePlayer(librarySongs) {
     media.removeAttribute('src');
     media.load();
     setSong(null);
+    setWorkId(null);
     setPlaying(false);
     setPosition(0);
     setDuration(0);
@@ -48,7 +50,7 @@ export function usePlayer(librarySongs) {
     });
   }, []);
 
-  const select = useCallback((next, nextQueue = queue) => {
+  const select = useCallback((next, nextQueue = queue, nextWorkId = workId) => {
     const media = audio.current;
     if (activeSong.current !== next.id) {
       activeSong.current = next.id;
@@ -60,8 +62,9 @@ export function usePlayer(librarySongs) {
       media.currentTime = 0;
     }
     setQueue(nextQueue);
+    setWorkId(nextWorkId);
     play();
-  }, [queue, play]);
+  }, [queue, workId, play]);
 
   const previous = adjacentSong(queue, song?.id, -1);
   const next = adjacentSong(queue, song?.id, 1);
@@ -88,7 +91,10 @@ export function usePlayer(librarySongs) {
   }
 
   return {
-    song, playing, position, duration, error, audio, select, previous, next, seek,
+    song, workId, playing, position, duration, error, audio, select, previous, next, seek,
+    seekBy(seconds) {
+      seek(audio.current.currentTime + seconds);
+    },
     toggle() {
       if (audio.current.paused) play();
       else pause();

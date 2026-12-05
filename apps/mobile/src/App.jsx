@@ -74,6 +74,8 @@ export function App() {
 
   const search = query.trim().toLowerCase();
   const works = playlists.filter((list) => list.id !== 'watch-later');
+  const playingWorks = player.song ? works.filter((work) => work.songIds.includes(player.song.id)) : [];
+  const playingWork = playingWorks.find((work) => work.id === player.workId) ?? playingWorks[0];
   const favorites = playlists.find((list) => list.id === 'watch-later');
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
   const editedSong = songsById.get(editorId);
@@ -116,7 +118,7 @@ export function App() {
           {songs && !recent.length && <p className="library-message">音樂庫目前沒有歌曲。</p>}
           <ul className="song-list">{recent.map((song) => (
             <SongRow key={song.id} song={song} active={player.song?.id === song.id}
-              onPlay={() => player.select(song, recent)} onActions={() => setAction({ song })} />
+              onPlay={() => player.select(song, recent, null)} onActions={() => setAction({ song })} />
           ))}</ul>
         </section>}
         <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫">
@@ -141,14 +143,14 @@ export function App() {
             <ul className="song-list" aria-label="歌曲一覽">
               {visible.map((song) => (
                 <SongRow key={song.id} song={song} active={player.song?.id === song.id}
-                  onPlay={() => player.select(song, visible)} onActions={() => setAction({ song })} />
+                  onPlay={() => player.select(song, visible, null)} onActions={() => setAction({ song })} />
               ))}
             </ul>
           </>}
         </section>
       </main>
       <div className="app-dock">
-        <Player player={player} />
+        <Player player={player} workName={playingWork?.name || player.song?.album} />
         <nav className="dock-nav" aria-label="主要導覽">
           {pages.map(([id, label, icon]) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
             <span aria-hidden="true" className="dock-icon">{icon}</span><span>{label}</span>

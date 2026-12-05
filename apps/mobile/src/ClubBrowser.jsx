@@ -119,10 +119,12 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
           event.dataTransfer.dropEffect = 'copy';
         }
       }} onDrop={(event) => void applyCover(event, entry)}>
-        <button type="button" className="category-card-open" onClick={() => openEntry(entry)}>
+        <button type="button" className="category-card-open" title={entry.name} onClick={() => openEntry(entry)}>
           <span className="category-card-art" aria-hidden="true">{entry.coverUrl && <img src={entry.coverUrl} alt="" draggable={false} />}</span>
-          <span className="category-card-name">{entry.name}</span>
-          {entry.context && <span className="category-card-context">{entry.context}</span>}
+          <span className="category-card-label">
+            <span className="category-card-name">{entry.name}</span>
+            {entry.context && <span className="category-card-context">{entry.context}</span>}
+          </span>
         </button>
       </li>)}
     </ul> : <p className="library-message">{{ club: '目前沒有社團。', series: '目前沒有系列。', work: '目前沒有作品。', artist: '目前沒有聲優。' }[level]}</p>)}
@@ -134,7 +136,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       {!queue.length && <p className="library-message">這個作品目前沒有歌曲。</p>}
       <ul className="song-list" aria-label={`${work.name}的歌曲`}>
         {queue.map((song) => <SongRow key={song.id} song={song} active={player.song?.id === song.id}
-          onPlay={() => player.select(song, queue)} onActions={() => onActions(song, work)} />)}
+          onPlay={() => player.select(song, queue, work.id)} onActions={() => onActions(song, work)} />)}
       </ul>
     </section>}
   </div>;
