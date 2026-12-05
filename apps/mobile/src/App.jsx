@@ -83,7 +83,6 @@ export function App() {
   const visible = sortSongs(collection.filter((song) =>
     [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(search)),
   ));
-  const recent = (songs ?? []).slice(0, 12);
 
   function selectView(next) {
     if (next === view) return;
@@ -113,40 +112,36 @@ export function App() {
           }} />}
           </section>
         </div>
-        {page === 'listen' && <section className="collection" aria-labelledby="recent-title">
-          <div className="collection-heading"><h2 id="recent-title">最近匯入</h2></div>
-          {songs && !recent.length && <p className="library-message">音樂庫目前沒有歌曲。</p>}
-          <ul className="song-list">{recent.map((song) => (
-            <SongRow key={song.id} song={song} active={player.song?.id === song.id}
-              onPlay={() => player.select(song, recent, null)} onActions={() => setAction({ song })} />
-          ))}</ul>
-        </section>}
+        {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player}
+          favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })}
+          onSaved={(message) => { setNotice(message); refresh(); }} /> : !error && <p role="status" className="library-message">正在讀取作品…</p>)}
         <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫">
           <div className="library-tabs" role="group" aria-label="音樂庫分類">
             {libraryViews.map(([key, label]) => (
               <button key={key} type="button" aria-pressed={view === key} onClick={() => selectView(key)}>{label}</button>
             ))}
           </div>
-          {(view === 'works' || view === 'clubs' || view === 'artists') && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
-            onActions={(song, list) => setAction({ song, list })} onSaved={(message) => { setNotice(message); refresh(); }} />}
-          {view === 'favorites' && <div className="collection-heading">
-            <h2>歌曲</h2>
-            <div className="library-actions">
-              <input type="search" value={query} placeholder="搜尋歌曲、聲優或專輯" aria-label="搜尋歌曲、聲優或專輯" onChange={(event) => setQuery(event.target.value)} />
-              <button type="button" className="secondary" onClick={refresh}>重新整理</button>
-            </div>
-          </div>}
+          {view !== 'downloads' && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
+            favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })} onSaved={(message) => { setNotice(message); refresh(); }}>
+            {view === 'favorites' && <section className="favorite-tracks" aria-label="收藏的歌曲">
+              <div className="collection-heading">
+                <h2>收藏的歌曲</h2>
+                <div className="library-actions">
+                  <input type="search" value={query} placeholder="搜尋歌曲、聲優或專輯" aria-label="搜尋歌曲、聲優或專輯" onChange={(event) => setQuery(event.target.value)} />
+                  <button type="button" className="secondary" onClick={refresh}>重新整理</button>
+                </div>
+              </div>
+              {!visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : '目前沒有收藏的歌曲。'}</p>}
+              <ul className="song-list" aria-label="歌曲一覽">
+                {visible.map((song) => (
+                  <SongRow key={song.id} song={song} active={player.song?.id === song.id}
+                    onPlay={() => player.select(song, visible, null)} onActions={() => setAction({ song })} />
+                ))}
+              </ul>
+            </section>}
+          </ClubBrowser>}
           {!songs && !error && view !== 'downloads' && <p role="status" className="library-message">正在讀取歌曲…</p>}
           {view === 'downloads' && <p className="library-message">目前沒有已下載的內容。</p>}
-          {view === 'favorites' && <>
-            {songs && !visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : '目前沒有收藏的歌曲。'}</p>}
-            <ul className="song-list" aria-label="歌曲一覽">
-              {visible.map((song) => (
-                <SongRow key={song.id} song={song} active={player.song?.id === song.id}
-                  onPlay={() => player.select(song, visible, null)} onActions={() => setAction({ song })} />
-              ))}
-            </ul>
-          </>}
         </section>
       </main>
       <div className="app-dock">

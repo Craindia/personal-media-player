@@ -44,6 +44,30 @@ export function openLibrary(storageDir) {
       song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
       PRIMARY KEY (playlist_id, song_id)
     );
+    CREATE TABLE IF NOT EXISTS work_open_history (
+      open_order INTEGER PRIMARY KEY AUTOINCREMENT,
+      work_id TEXT NOT NULL UNIQUE REFERENCES playlists(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS favorite_activity (
+      activity_order INTEGER PRIMARY KEY AUTOINCREMENT,
+      song_id TEXT UNIQUE REFERENCES songs(id) ON DELETE CASCADE,
+      work_id TEXT UNIQUE REFERENCES playlists(id) ON DELETE CASCADE,
+      CHECK ((song_id IS NULL) <> (work_id IS NULL))
+    );
+    CREATE TRIGGER IF NOT EXISTS activity_favorite_song_added
+      AFTER INSERT ON playlist_songs WHEN NEW.playlist_id = 'watch-later'
+    BEGIN
+      INSERT OR IGNORE INTO favorite_activity (song_id) VALUES (NEW.song_id);
+    END;
+    CREATE TRIGGER IF NOT EXISTS activity_favorite_song_removed
+      AFTER DELETE ON playlist_songs WHEN OLD.playlist_id = 'watch-later'
+    BEGIN
+      DELETE FROM favorite_activity WHERE song_id = OLD.song_id;
+    END;
+    INSERT INTO favorite_activity (song_id)
+      SELECT song_id FROM playlist_songs WHERE playlist_id = 'watch-later'
+      AND NOT EXISTS (SELECT 1 FROM favorite_activity WHERE favorite_activity.song_id = playlist_songs.song_id)
+      ORDER BY playlist_songs.rowid;
     CREATE INDEX IF NOT EXISTS playlist_songs_song ON playlist_songs(song_id);
     CREATE TABLE IF NOT EXISTS category_covers (
       level TEXT NOT NULL,
@@ -128,7 +152,18 @@ export function openLibrary(storageDir) {
       UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *
     `),
     deleteSong: db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file'),
-    playlists: db.prepare("SELECT id, name, club, series FROM playlists ORDER BY id <> 'watch-later', club, series, name, id"),
+    playlists: db.prepare(`
+      SELECT playlists.id, name, club, series, open_order AS lastOpenedOrder FROM playlists
+      LEFT JOIN work_open_history ON work_open_history.work_id = playlists.id
+      ORDER BY playlists.id <> 'watch-later', club, series, name, playlists.id
+    `),
+    recordWorkOpen: db.prepare(`
+      INSERT OR REPLACE INTO work_open_history (work_id)
+      SELECT id FROM playlists WHERE id = ? AND id <> 'watch-later'
+    `),
+    favoriteActivity: db.prepare('SELECT song_id AS songId, work_id AS workId FROM favorite_activity ORDER BY activity_order DESC'),
+    favoriteWork: db.prepare("INSERT OR IGNORE INTO favorite_activity (work_id) SELECT id FROM playlists WHERE id = ? AND id <> 'watch-later'"),
+    unfavoriteWork: db.prepare('DELETE FROM favorite_activity WHERE work_id = ?'),
     playlistSongs: db.prepare('SELECT playlist_id, song_id FROM playlist_songs ORDER BY rowid'),
     getPlaylist: db.prepare('SELECT id, name, club, series FROM playlists WHERE id = ?'),
     findPlaylist,

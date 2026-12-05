@@ -16,6 +16,7 @@ export function playlistsRouter(library, notifyChange) {
     const lists = library.playlists.all().map((list) => ({ ...list, name: list.id === 'watch-later' ? '我的最愛' : list.name, songIds: [] }));
     const byId = new Map(lists.map((list) => [list.id, list]));
     for (const row of library.playlistSongs.all()) byId.get(row.playlist_id)?.songIds.push(row.song_id);
+    byId.get('watch-later').activity = library.favoriteActivity.all();
     res.json(lists);
   });
 
@@ -51,6 +52,25 @@ export function playlistsRouter(library, notifyChange) {
     library.editPlaylist.run(...details, listId);
     notifyChange();
     res.json(library.getPlaylist.get(listId));
+  });
+
+  router.post('/:listId/open', (req, res) => {
+    const { changes } = library.recordWorkOpen.run(req.params.listId);
+    if (!changes) return res.status(404).json({ error: '找不到作品。' });
+    notifyChange();
+    res.sendStatus(204);
+  });
+
+  router.put('/:listId/favorite', (req, res) => {
+    const id = req.params.listId;
+    if (id === 'watch-later' || !library.getPlaylist.get(id)) return res.status(404).json({ error: '找不到作品。' });
+    if (library.favoriteWork.run(id).changes) notifyChange();
+    res.sendStatus(204);
+  });
+
+  router.delete('/:listId/favorite', (req, res) => {
+    if (library.unfavoriteWork.run(req.params.listId).changes) notifyChange();
+    res.sendStatus(204);
   });
 
   router.put('/:listId/songs/:songId', (req, res) => {
