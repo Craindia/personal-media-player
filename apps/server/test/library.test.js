@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -182,7 +182,7 @@ test('imports a batch, retains songs on restart, and serves requested ranges', {
   }
 });
 
-test('imports tagged WAV and FLAC, checks matching formats, and streams the original bytes', { timeout: 15000 }, async () => {
+test('imports tagged WAV, FLAC and MP4, checks matching formats, and streams the original bytes', { timeout: 15000 }, async () => {
   const storage = await mkdtemp(join(tmpdir(), 'personal-media-formats-'));
   let server = startServer(storage);
   try {
@@ -190,17 +190,30 @@ test('imports tagged WAV and FLAC, checks matching formats, and streams the orig
     const fixtures = [
       { name: 'tagged.WAV', bytes: wavFixture(), mime: 'audio/wav', title: 'Tagged title', artist: 'Test artist', album: 'Test album' },
       { name: 'tagged.flac', bytes: flacFixture(), mime: 'audio/flac', title: '測試曲名', artist: '演出者甲、演出者乙', album: '測試專輯' },
+      {
+        name: 'tagged.MP4',
+        bytes: await readFile(new URL('./fixtures/tagged.mp4', import.meta.url)),
+        cover: await readFile(new URL('../../mobile/public/icons/music-192.png', import.meta.url)),
+        mime: 'video/mp4', title: 'MP4 test title', artist: 'MP4 test artist', album: 'MP4 test album',
+      },
     ];
     const form = new FormData();
     for (const { name, bytes } of fixtures) form.append('files', new Blob([bytes]), name);
     form.append('files', new Blob([fixtures[0].bytes]), 'wrong.flac');
     form.append('files', new Blob([fixtures[1].bytes]), 'unsupported.ogg');
+    form.append('files', new Blob([fixtures[0].bytes]), 'wrong.mp4');
+    const silentVideo = await readFile(new URL('./fixtures/no-audio.mp4', import.meta.url));
+    form.append('files', new Blob([silentVideo]), 'no-audio.mp4');
     const upload = await fetch(url + '/api/songs/upload', { method: 'POST', body: form });
     assert.equal(upload.status, 201);
     const { results } = await upload.json();
-    assert.equal(results.length, 4);
-    assert.ok(results[2].error);
-    assert.ok(results[3].error);
+    assert.equal(results.length, 7);
+    for (const result of results.slice(fixtures.length, -1)) assert.ok(result.error);
+    const silent = results.at(-1).song;
+    assert.equal(silent.mediaType, 'video');
+    const silentStream = await fetch(url + silent.streamUrl);
+    assert.equal(silentStream.headers.get('content-type'), 'video/mp4');
+    assert.deepEqual(Buffer.from(await silentStream.arrayBuffer()), silentVideo);
     assert.deepEqual(await readdir(join(storage, 'uploads')), []);
 
     await server.stop();
@@ -218,7 +231,7 @@ test('imports tagged WAV and FLAC, checks matching formats, and streams the orig
       assert.deepEqual(await saved.json(), song);
       const cover = await fetch(url + song.coverUrl);
       assert.equal(cover.headers.get('content-type'), 'image/png');
-      assert.deepEqual(Buffer.from(await cover.arrayBuffer()), png);
+      assert.deepEqual(Buffer.from(await cover.arrayBuffer()), fixture.cover ?? png);
 
       const full = await fetch(url + song.streamUrl);
       assert.equal(full.status, 200);

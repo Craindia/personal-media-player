@@ -6,6 +6,7 @@ import { Upload } from './Upload.jsx';
 import { SongActions } from './SongActions.jsx';
 import { SongRow } from './SongRow.jsx';
 import { SongEditor } from './SongEditor.jsx';
+import { BatchSongEditor } from './BatchSongEditor.jsx';
 import { ClubBrowser } from './ClubBrowser.jsx';
 import { BatchWorkDialog } from './BatchWorkDialog.jsx';
 import { usePlayer } from './usePlayer.js';
@@ -31,6 +32,8 @@ export function App() {
   const [action, setAction] = useState(null);
   const [notice, setNotice] = useState('');
   const [editorId, setEditorId] = useState('');
+  const [editorMode, setEditorMode] = useState('single');
+  const [batchListId, setBatchListId] = useState('');
   const [importedIds, setImportedIds] = useState([]);
   const player = usePlayer(songs);
 
@@ -80,6 +83,17 @@ export function App() {
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
   const editedSong = songsById.get(editorId);
   const collection = (favorites?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean);
+  const batchList = playlists.find((list) => list.id === batchListId);
+  const batchSongs = batchListId === 'all' ? songs ?? [] :
+    (batchList?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean);
+  const batchLists = [
+    { id: 'all', name: '全部歌曲', icon: '♫' },
+    ...(favorites ? [{ id: favorites.id, name: '我的最愛（單曲）', icon: '♥' }] : []),
+    ...works.map(({ id, name, club, series }) => ({
+      id, name, context: [club, series].filter(Boolean).join(' › '),
+      coverUrl: covers.find((cover) => cover.level === 'work' && cover.workId === id)?.coverUrl,
+    })),
+  ];
   const visible = sortSongs(collection.filter((song) =>
     [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(search)),
   ));
@@ -103,6 +117,11 @@ export function App() {
           <Upload onImported={(ids) => { setNotice(''); refresh(); setImportedIds(ids); }} />
           <section className="collection song-editor" aria-labelledby="song-editor-title">
           <h2 id="song-editor-title">編輯工具</h2>
+          <div className="batch-song-modes" role="group" aria-label="編輯模式">
+            <button type="button" aria-pressed={editorMode === 'single'} onClick={() => setEditorMode('single')}>單首編輯</button>
+            <button type="button" aria-pressed={editorMode === 'batch'} onClick={() => setEditorMode('batch')}>批次編輯</button>
+          </div>
+          {editorMode === 'single' ? <>
           <label>選擇要編輯的歌曲<select aria-label="選擇要編輯的歌曲" value={editedSong?.id || ''} onChange={(event) => setEditorId(event.target.value)}>
             <option value="">請選擇歌曲</option>
             {(songs ?? []).map((song) => <option key={song.id} value={song.id}>{[song.title, song.artist, song.album].filter(Boolean).join(' · ')}</option>)}
@@ -110,6 +129,31 @@ export function App() {
           {editedSong && <SongEditor key={editedSong.id} song={editedSong} onSaved={() => {
             setEditorId(''); setNotice('已儲存歌曲資料。'); refresh();
           }} />}
+          </> : <>
+            <h3 id="batch-song-list-title">選擇要編輯的清單</h3>
+            <ul className="category-grid batch-song-lists" aria-labelledby="batch-song-list-title">
+              {batchLists.map(({ id, name, context, coverUrl, icon }) => (
+                <li key={id} className="category-card">
+                  <button type="button" className="category-card-open" aria-pressed={id === batchListId}
+                    title={[name, context].filter(Boolean).join(' · ')} onClick={() => setBatchListId(id)}>
+                    <span className="category-card-art" aria-hidden="true">
+                      {coverUrl ? <img src={coverUrl} alt="" loading="lazy" draggable={false} /> : icon}
+                    </span>
+                    <span className="category-card-label">
+                      <span className="category-card-name">{name}</span>
+                      {context && <span className="category-card-context">{context}</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {batchListId && batchListId !== 'all' && !batchList && <p role="alert">清單已移除，請選擇其他清單。</p>}
+            {(batchListId === 'all' || batchList) && <BatchSongEditor key={batchListId} listId={batchListId === 'all' ? null : batchListId}
+              songs={batchSongs} onSaved={(count) => {
+                setBatchListId((current) => current === batchListId ? '' : current);
+                setNotice(`已儲存 ${count} 首歌曲的編輯。`); refresh();
+              }} />}
+          </>}
           </section>
         </div>
         {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player}
@@ -160,7 +204,7 @@ export function App() {
         }} />}
       {action && <SongActions song={action.song} playlists={playlists} currentList={action.list}
         isFavorite={favorites?.songIds.includes(action.song.id) ?? false}
-        onEdit={() => { setEditorId(action.song.id); setAction(null); location.hash = 'tools'; setPage('tools'); }}
+        onEdit={() => { setEditorMode('single'); setEditorId(action.song.id); setAction(null); location.hash = 'tools'; setPage('tools'); }}
         onClose={() => setAction(null)} onChange={(message) => { setNotice(message); refresh(); }} />}
     </>
   );

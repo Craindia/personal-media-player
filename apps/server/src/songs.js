@@ -4,7 +4,7 @@ import { json, Router } from 'express';
 import multer from 'multer';
 import sharp from 'sharp';
 import { audioMimeType, coverMimeType, importSong } from './import-song.js';
-import { editSong } from './edit-song.js';
+import { editSong, editSongs, removeUnusedSongCover } from './edit-song.js';
 import { maxCoverMiB } from './cover-files.js';
 
 function describeSong(song) {
@@ -17,6 +17,7 @@ function describeSong(song) {
     trackNumber: song.track_no,
     discNumber: song.disc_no,
     duration: song.duration,
+    mediaType: extname(song.audio_file).toLowerCase() === '.mp4' ? 'video' : 'audio',
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
     downloadUrl: `/api/songs/${song.id}/download`,
@@ -35,6 +36,10 @@ export function songsRouter(library, notifyChange) {
   const coverUpload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: maxCoverMiB * 1024 * 1024, files: 1, fields: 4, fieldSize: 4096 },
+  }).single('cover');
+  const batchCoverUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxCoverMiB * 1024 * 1024, files: 1, fields: 1, fieldSize: 2 * 1024 * 1024 },
   }).single('cover');
 
   router.get('/', (req, res) => {
@@ -79,6 +84,25 @@ export function songsRouter(library, notifyChange) {
 
   router.get('/:id', (req, res) => res.json(describeSong(res.locals.song)));
 
+  router.patch('/batch', (req, res, next) => {
+    batchCoverUpload(req, res, (error) => {
+      if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `封面圖片最多 ${maxCoverMiB} MiB。` });
+      if (error?.code === 'LIMIT_FIELD_VALUE') return res.status(413).json({ error: '批次編輯的資料量過大。' });
+      next(error);
+    });
+  }, async (req, res) => {
+    let changes;
+    try {
+      changes = JSON.parse(req.body?.changes);
+    } catch {
+      return res.status(400).json({ error: '請提供批次編輯資料。' });
+    }
+    const result = await editSongs(library, changes, req.file);
+    if (!result.updated) return res.status(result.status).json({ error: result.error });
+    notifyChange();
+    res.json(result);
+  });
+
   router.patch('/:id', json({ limit: '16kb' }), (req, res, next) => {
     coverUpload(req, res, (error) => {
       if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `封面圖片最多 ${maxCoverMiB} MiB。` });
@@ -95,9 +119,10 @@ export function songsRouter(library, notifyChange) {
     const song = library.deleteSong.get(req.params.id);
     if (!song) return res.sendStatus(204);
     notifyChange();
-    const files = [join(library.music, song.audio_file)];
-    if (song.cover_file) files.push(join(library.covers, song.cover_file));
-    const results = await Promise.allSettled(files.map((file) => rm(file, { force: true })));
+    const results = await Promise.allSettled([
+      rm(join(library.music, song.audio_file), { force: true }),
+      removeUnusedSongCover(library, song.cover_file),
+    ]);
     for (const result of results) {
       if (result.status === 'rejected') console.error(result.reason);
     }

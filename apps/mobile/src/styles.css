@@ -115,6 +115,16 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .song-editor .remove-cover { display: flex; align-items: center; margin-top: 8px; }
 .song-editor .primary { justify-self: start; }
 .song-editor .errors { margin-top: 10px; }
+.batch-song-modes { display: flex; gap: 8px; margin-bottom: 16px; }
+.batch-song-modes button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.batch-song-lists { margin-top: 10px; }
+.batch-song-lists .category-card:has(button[aria-pressed=true]) { border-color: var(--accent); }
+.batch-song-lists button[aria-pressed=true] .category-card-label { color: var(--accent); background: #293424; }
+.batch-song-lists .category-card-art { display: grid; place-items: center; color: var(--accent); font-size: 1.75rem; }
+.batch-song-field { display: grid; gap: 8px; }
+.song-editor .batch-song-check { display: flex; align-items: center; }
+.batch-song-titles summary { cursor: pointer; }
+.batch-song-titles label { margin-top: 12px; }
 .collection-heading, .library-actions { display: flex; align-items: center; gap: 10px; }
 .collection-heading { justify-content: space-between; margin-bottom: 12px; }
 .library-actions input { min-width: 0; width: min(40vw, 245px); min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font-size: 1rem; }
@@ -236,6 +246,72 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
   color: var(--accent); font-size: clamp(2.5rem, 12vw, 5rem); touch-action: none; user-select: none; -webkit-touch-callout: none;
 }
 .full-player-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.full-player-content:has(.full-player-video) { width: min(100%, 860px); }
+.full-player-cover.full-player-video { position: relative; width: 100%; aspect-ratio: auto; background: #000; }
+.video-stage {
+  --video-edge-right: 6px;
+  --video-edge-bottom: 6px;
+  position: relative; width: 100%;
+}
+.full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-stage {
+  --video-edge-right: max(6px, env(safe-area-inset-right));
+  --video-edge-bottom: max(6px, env(safe-area-inset-bottom));
+}
+.video-stage:not([hidden]) { display: grid; place-items: center; }
+.video-picture { position: relative; width: min(100%, calc(56dvh * var(--video-ratio))); aspect-ratio: var(--video-ratio); container-type: inline-size; }
+.video-picture video { display: block; width: 100%; height: 100%; }
+.full-player-video:fullscreen, .full-player-video.video-viewport-fullscreen { border-radius: 0; }
+.full-player-video.video-viewport-fullscreen { position: fixed; inset: 0; z-index: 1; }
+.full-player-shell:has(.video-viewport-fullscreen) .full-player-close,
+.full-player-content:has(.video-viewport-fullscreen) > :not(.video-viewport-fullscreen) { visibility: hidden; }
+.full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-stage { width: 100%; height: 100%; container-type: size; }
+.full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-picture { width: min(100cqw, calc(100cqh * var(--video-ratio))); }
+@media (orientation: portrait) and (pointer: coarse) {
+  .full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-stage {
+    position: absolute; inset: 50% auto auto 50%; width: 100dvh; height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    --video-edge-right: max(6px, env(safe-area-inset-bottom));
+    --video-edge-bottom: max(6px, env(safe-area-inset-left));
+  }
+}
+.video-control-row {
+  position: absolute; left: 6px; right: var(--video-edge-right); bottom: var(--video-edge-bottom);
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.video-control-row[data-faded=true] { opacity: 0; }
+.video-control-row > * { pointer-events: auto; }
+.video-control-row[data-faded=true] > * { pointer-events: none; }
+.video-fullscreen-button {
+  display: grid; place-items: center end; flex: 0 0 44px; height: 44px;
+  padding: 0; border: 0; background: transparent;
+}
+.video-fullscreen-button:focus-visible { outline-offset: -2px; }
+.video-fullscreen-button img { width: 24px; height: 24px; filter: invert(1) drop-shadow(0 0 2px #000); }
+@media (orientation: portrait) {
+  .full-player-video:not(:fullscreen, .video-viewport-fullscreen) .video-fullscreen-button img { align-self: end; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-control-row { transition: none; }
+}
+.video-controls-toggle, .video-mini-controls { display: none; }
+.video-controls-toggle { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; }
+.video-mini-controls {
+  flex: 1; min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px;
+  padding: 0 10px 0 4px; min-height: 44px; border-radius: 8px; background: rgb(17 17 17 / 50%);
+}
+.full-player .video-mini-controls .timeline { display: flex; min-width: 0; gap: 8px; color: #fff; }
+.video-mini-controls .timeline input { min-width: 0; flex: 1; }
+@container (max-width: 220px) {
+  .video-mini-controls .timeline span { display: none; }
+}
+.full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-controls-toggle { display: block; }
+.full-player-video:is(:fullscreen, .video-viewport-fullscreen) .video-mini-controls:not([hidden]) { display: grid; }
+@media (orientation: landscape) {
+  .video-controls-toggle { display: block; }
+  .video-mini-controls:not([hidden]) { display: grid; }
+}
 .full-player-details h2 { font-size: clamp(1.15rem, 4.5vw, 1.6rem); overflow-wrap: anywhere; }
 .full-player-details p { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; }
 .full-player .timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
@@ -249,6 +325,7 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
   .full-player-shell { padding-inline: 0; }
   .full-player-close { width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%); }
   .full-player-content { width: 100%; }
+  .full-player-content:has(.full-player-video) { width: 100%; }
   .full-player-cover { width: 100%; aspect-ratio: auto; border-radius: 0; }
   .full-player-cover img { height: auto; max-height: 52vh; max-height: 52dvh; }
   .full-player-cover > span { display: grid; place-items: center; min-height: min(100vw, 48dvh); }

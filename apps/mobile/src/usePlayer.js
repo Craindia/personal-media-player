@@ -4,6 +4,8 @@ import { useMediaSession } from './useMediaSession.js';
 
 export function usePlayer(librarySongs) {
   const audio = useRef(null);
+  const audioElement = useRef(null);
+  const videoElement = useRef(null);
   const activeSong = useRef(null);
   const request = useRef(0);
   const [song, setSong] = useState(null);
@@ -13,6 +15,7 @@ export function usePlayer(librarySongs) {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
+  const [videoRatio, setVideoRatio] = useState(0);
 
   useEffect(() => {
     if (!librarySongs) return;
@@ -31,6 +34,7 @@ export function usePlayer(librarySongs) {
     media.pause();
     media.removeAttribute('src');
     media.load();
+    setVideoRatio(0);
     setSong(null);
     setWorkId(null);
     setPlaying(false);
@@ -45,17 +49,26 @@ export function usePlayer(librarySongs) {
     setError('');
     void media.play().catch((reason) => {
       if (attempt === request.current && reason.name !== 'AbortError') {
-        setError('無法開始播放。請再試一次，或確認音檔是否可讀取。');
+        setError('無法開始播放。請確認瀏覽器支援這個檔案的編碼。');
       }
     });
   }, []);
 
   const select = useCallback((next, nextQueue = queue, nextWorkId = workId) => {
-    const media = audio.current;
+    const media = next.mediaType === 'video' ? videoElement.current : audioElement.current;
     if (activeSong.current !== next.id) {
+      const previousMedia = audio.current;
+      audio.current = media;
+      if (previousMedia && previousMedia !== media) {
+        previousMedia.pause();
+        previousMedia.removeAttribute('src');
+        previousMedia.load();
+      }
       activeSong.current = next.id;
       media.src = next.streamUrl;
       setSong(next);
+      setPlaying(false);
+      setVideoRatio(0);
       setPosition(0);
       setDuration(0);
     } else if (media.ended) {
@@ -90,8 +103,12 @@ export function usePlayer(librarySongs) {
     setDuration(Number.isFinite(media.duration) ? media.duration : 0);
   }
 
+  const activeEvent = (handler) => (event) => {
+    if (activeSong.current && event.currentTarget === audio.current) handler(event);
+  };
+
   return {
-    song, workId, playing, position, duration, error, audio, select, previous, next, seek,
+    song, workId, playing, position, duration, error, audioElement, videoElement, videoRatio, select, previous, next, seek,
     seekBy(seconds) {
       seek(audio.current.currentTime + seconds);
     },
@@ -100,19 +117,23 @@ export function usePlayer(librarySongs) {
       else pause();
     },
     events: {
-      onPlay: () => setPlaying(true),
-      onPause: () => setPlaying(false),
-      onLoadedMetadata: updateTimeline,
-      onDurationChange: updateTimeline,
-      onTimeUpdate: updateTimeline,
-      onEnded: () => {
+      onPlay: activeEvent(() => setPlaying(true)),
+      onPause: activeEvent((event) => { if (event.currentTarget.paused) setPlaying(false); }),
+      onLoadedMetadata: activeEvent((event) => {
+        const { videoWidth, videoHeight } = event.currentTarget;
+        setVideoRatio(videoHeight ? videoWidth / videoHeight : 0);
+        updateTimeline(event);
+      }),
+      onDurationChange: activeEvent(updateTimeline),
+      onTimeUpdate: activeEvent(updateTimeline),
+      onEnded: activeEvent(() => {
         setPlaying(false);
         if (next) select(next);
-      },
-      onError: () => {
+      }),
+      onError: activeEvent(() => {
         setPlaying(false);
-        setError('無法讀取音訊。請確認後端仍在執行。');
-      },
+        setError('無法讀取媒體。請確認連線及瀏覽器支援的編碼。');
+      }),
     },
   };
 }

@@ -117,6 +117,33 @@ export function openLibrary(storageDir) {
   }
 
   const getSong = db.prepare('SELECT * FROM songs WHERE id = ?');
+  db.exec('CREATE INDEX IF NOT EXISTS songs_cover_file ON songs(cover_file) WHERE cover_file IS NOT NULL');
+  const editSong = db.prepare('UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *');
+  const allSongs = db.prepare('SELECT * FROM songs');
+  const playlistSongs = db.prepare('SELECT songs.* FROM playlist_songs JOIN songs ON songs.id = song_id WHERE playlist_id = ?');
+
+  function editSongs(listId, ids, titles, changes, cover) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const songs = listId === null ? allSongs.all() : playlistSongs.all(listId);
+      if (songs.length !== ids.size || songs.some(({ id }) => !ids.has(id))) return null;
+      const oldCovers = new Set();
+      for (const song of songs) {
+        if (cover !== undefined && song.cover_file !== cover) oldCovers.add(song.cover_file);
+        editSong.get(
+          titles.get(song.id) ?? song.title,
+          'artist' in changes ? changes.artist || null : song.artist,
+          'album' in changes ? changes.album || null : song.album,
+          cover === undefined ? song.cover_file : cover,
+          song.id,
+        );
+      }
+      db.exec('COMMIT');
+      return oldCovers;
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+    }
+  }
   const findPlaylist = db.prepare('SELECT id, name, club, series FROM playlists WHERE name = ? AND club = ? AND series = ?');
   const createPlaylist = db.prepare('INSERT OR IGNORE INTO playlists (id, name, club, series) VALUES (?, ?, ?, ?)');
   const addToPlaylist = db.prepare(`
@@ -148,9 +175,9 @@ export function openLibrary(storageDir) {
     songsWithoutTrackScan: db.prepare(`SELECT id, audio_file FROM songs WHERE track_no IS NULL AND track_scanned < ${trackScanVersion}`),
     saveTrackNumbers: db.prepare(`UPDATE songs SET track_no = ?, disc_no = ?, track_scanned = ${trackScanVersion} WHERE id = ? AND track_scanned < ${trackScanVersion}`),
     get: getSong,
-    editSong: db.prepare(`
-      UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *
-    `),
+    editSong,
+    editSongs,
+    songCoverInUse: db.prepare('SELECT 1 FROM songs WHERE cover_file = ? LIMIT 1'),
     deleteSong: db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file'),
     playlists: db.prepare(`
       SELECT playlists.id, name, club, series, open_order AS lastOpenedOrder FROM playlists

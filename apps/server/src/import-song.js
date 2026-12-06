@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
+import { fileTypeFromFile } from 'file-type';
 import { parseFile } from 'music-metadata';
 import { trackNumbers } from './track-numbers.js';
 
@@ -20,7 +21,10 @@ const audioFormats = new Map([
     container === 'MPEG' && /^MPEG (1|2|2\.5) Layer 3$/.test(codec ?? '') }],
   ['.wav', { mime: 'audio/wav', matches: ({ container, codec }) => container === 'WAVE' && Boolean(codec) }],
   ['.flac', { mime: 'audio/flac', matches: ({ container }) => container === 'FLAC' }],
+  ['.mp4', { mime: 'video/mp4', matches: ({ hasVideo, trackInfo }) =>
+    hasVideo || trackInfo.some(({ audio }) => audio?.channels > 0) }],
 ]);
+const mp4FileTypes = new Set(['mp4', 'm4a', 'm4v']);
 
 export function audioMimeType(filename) {
   return audioFormats.get(extname(filename).toLowerCase())?.mime;
@@ -35,19 +39,26 @@ export async function importSong(file, library) {
 
   try {
     if (!audioFormat) {
-      return { error: '請使用 MP3、WAV 或 FLAC 音檔。' };
+      return { error: '請使用 MP3、WAV、FLAC 或 MP4 檔案。' };
     }
 
     let metadata;
     try {
+      if (audioExtension === '.mp4' && !mp4FileTypes.has((await fileTypeFromFile(file.path))?.ext)) {
+        return { error: '檔案內容與 MP4 副檔名不符。' };
+      }
       metadata = await parseFile(file.path, { duration: true });
     } catch {
       return { error: '無法解析音訊檔案。' };
     }
 
     const { common, format } = metadata;
-    if (!audioFormat.matches(format) ||
-        !Number.isFinite(format.duration) || format.duration <= 0) {
+    const duration = Number.isFinite(format.duration) && format.duration > 0 ? format.duration : null;
+    const matchesFormat = audioFormat.matches(format);
+    if (audioExtension === '.mp4' && !matchesFormat) {
+      return { error: 'MP4 檔案沒有可讀取的影像或音軌。' };
+    }
+    if (!matchesFormat || (duration === null && !(audioExtension === '.mp4' && format.hasVideo))) {
       return { error: '音訊無效，或檔案內容與副檔名不符。' };
     }
 
@@ -61,7 +72,7 @@ export async function importSong(file, library) {
       album: common.album?.trim() || null,
       track_no: track,
       disc_no: disc,
-      duration: format.duration,
+      duration,
       audio_file: id + audioExtension,
       cover_file: null,
       created_at: new Date().toISOString(),

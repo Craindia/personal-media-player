@@ -24,8 +24,8 @@ export function Upload({ onImported }) {
     setBusy(true);
     const failures = [];
     const accepted = files.filter((file) => {
-      if (!/\.(mp3|wav|flac)$/i.test(file.name)) {
-        failures.push(`${file.name}：請使用 MP3、WAV 或 FLAC。`);
+      if (!/\.(mp3|wav|flac|mp4)$/i.test(file.name)) {
+        failures.push(`${file.name}：請使用 MP3、WAV、FLAC 或 MP4。`);
         return false;
       }
       return true;
@@ -69,13 +69,13 @@ export function Upload({ onImported }) {
         <span className="drop-icon" aria-hidden="true">↑</span>
         <div>
           <h2>匯入音樂</h2>
-          <p id={helpId}>拖曳 MP3、WAV 或 FLAC 到這裡，每批最多 20 檔。</p>
+          <p id={helpId}>拖曳 MP3、WAV、FLAC 或 MP4 到這裡，每批最多 20 檔。</p>
         </div>
       </div>
       <input
         ref={input}
         type="file"
-        accept=".mp3,.wav,.flac"
+        accept=".mp3,.wav,.flac,.mp4"
         multiple
         hidden
         onChange={(event) => {
