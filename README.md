@@ -63,7 +63,7 @@ wsl --version
 使用 PowerShell 切到你想存放專案的位置，再執行以下指令。如果 GitHub 要求登入，使用具有專案存取權的帳號。
 
 ```powershell
-git clone https://github.com/Craindia/-.git personal-media-player
+git clone https://github.com/Craindia/personal-media-player.git
 cd personal-media-player
 ```
 
