@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { json, Router } from 'express';
 import { addCategoryCoverRoutes } from './category-covers.js';
+import { removeCover } from './cover-files.js';
+import { removeSongFiles } from './songs.js';
 
 function workDetails(body) {
   const { name, club = '', series = '' } = body ?? {};
@@ -52,6 +54,19 @@ export function playlistsRouter(library, notifyChange) {
     library.editPlaylist.run(...details, listId);
     notifyChange();
     res.json(library.getPlaylist.get(listId));
+  });
+
+  router.delete('/:listId', json({ limit: '2mb' }), async (req, res) => {
+    const { songIds } = req.body ?? {};
+    if (!Array.isArray(songIds) || songIds.some((id) => typeof id !== 'string' || !id)) {
+      return res.status(400).json({ error: '請提供要刪除的作品曲目。' });
+    }
+    const result = library.deleteWork(req.params.listId, new Set(songIds));
+    if (result.status === 404) return res.status(404).json({ error: '找不到可刪除的作品。' });
+    if (result.status === 409) return res.status(409).json({ error: '作品曲目已變更。請關閉選單後重新確認。' });
+    notifyChange();
+    await Promise.all([removeSongFiles(library, result.songs), removeCover(library, result.work.cover_file)]);
+    res.json({ deleted: result.songs.length });
   });
 
   router.post('/:listId/open', (req, res) => {

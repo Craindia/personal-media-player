@@ -1,10 +1,15 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { changeCategoryCover, recordWorkOpen, setWorkFavorite } from '@personal-media-player/api';
 import { sortSongs } from '@personal-media-player/player';
 import { SongRow } from './SongRow.jsx';
 import { WorkEditor } from './WorkEditor.jsx';
+import { WorkActions } from './WorkActions.jsx';
 
 const displayName = (name) => name || '未分類';
+const cancelCardPress = (press) => {
+  clearTimeout(press.current?.timer);
+  press.current = null;
+};
 
 function worksByActivity(works, activity) {
   const songPositions = new Map();
@@ -27,6 +32,10 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
   const savingCovers = useRef(new Set());
   const [pendingFavorites, setPendingFavorites] = useState(() => new Set());
   const [editingWork, setEditingWork] = useState(null);
+  const [workAction, setWorkAction] = useState(null);
+  const cardPress = useRef(null);
+  const heldCard = useRef(null);
+  useEffect(() => () => cancelCardPress(cardPress), []);
   const clubs = [...new Set(works.map((work) => work.club || ''))];
   const activeClub = clubs.includes(club) ? club : null;
   const clubWorks = works.filter((work) => (work.club || '') === activeClub);
@@ -57,7 +66,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
     setBrowserError('');
     try {
       await setWorkFavorite(id, !selected);
-      onSaved(selected ? '已從我的最愛移除作品。' : '已將作品加入我的最愛。');
+      onSaved();
     } catch (reason) {
       setBrowserError(reason.message || '無法更新作品收藏。');
     } finally {
@@ -122,13 +131,49 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
   }
 
   function renderCard(entry) {
+    function showActions(button) {
+      const item = works.find(({ id }) => id === entry.workId);
+      if (!item) return;
+      heldCard.current = button;
+      const bounds = button.getBoundingClientRect();
+      setWorkAction({ work: item, anchor: { x: bounds.right - 160, y: bounds.top + bounds.height / 2 } });
+    }
+
     return <li className="category-card" key={entry.value} onDragOver={(event) => {
       if (event.dataTransfer.types.includes('Files')) {
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
       }
     }} onDrop={(event) => void applyCover(event, entry)}>
-      <button type="button" className="category-card-open" title={entry.name} onClick={() => openEntry(entry)}>
+      <button type="button" className="category-card-open" title={entry.name}
+        aria-haspopup={entry.workId ? 'dialog' : undefined}
+        onPointerDown={(event) => {
+          if (!entry.workId || !event.isPrimary || event.button !== 0) return;
+          cancelCardPress(cardPress);
+          heldCard.current = null;
+          const button = event.currentTarget;
+          cardPress.current = {
+            x: event.clientX, y: event.clientY,
+            timer: setTimeout(() => showActions(button), 550),
+          };
+        }}
+        onPointerMove={(event) => {
+          const start = cardPress.current;
+          if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelCardPress(cardPress);
+        }}
+        onPointerUp={() => cancelCardPress(cardPress)}
+        onPointerLeave={() => cancelCardPress(cardPress)}
+        onPointerCancel={() => cancelCardPress(cardPress)}
+        onContextMenu={(event) => {
+          if (!entry.workId) return;
+          event.preventDefault();
+          cancelCardPress(cardPress);
+          showActions(event.currentTarget);
+        }}
+        onClick={(event) => {
+          if (heldCard.current !== event.currentTarget || event.detail === 0) openEntry(entry);
+          heldCard.current = null;
+        }}>
         <span className="category-card-art" aria-hidden="true">{entry.coverUrl && <img src={entry.coverUrl} alt="" draggable={false} />}</span>
         <span className="category-card-label">
           <span className="category-card-name">{entry.name}</span>
@@ -178,6 +223,10 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       })}
     </nav>}
     {browserError && <p className="library-message errors" role="alert">{browserError}</p>}
+    {workAction && <WorkActions {...workAction} onClose={() => setWorkAction(null)} onDeleted={() => {
+      setWorkAction(null);
+      onSaved();
+    }} />}
     {shelves?.map(([label, items, empty], index) => <section className="work-shelf" key={label} aria-labelledby={`${titleId}-shelf-${index}`}>
       <h2 id={`${titleId}-shelf-${index}`}>{label}</h2>
       {items.length ? <ul className="work-shelf-cards">{items.map((item) => renderCard(workEntry(item)))}</ul>

@@ -154,6 +154,20 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .song-actions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
 .song-actions > button { margin-top: 12px; width: 100%; }
 .song-actions .danger { color: #ffab98; }
+.category-card-open[aria-haspopup=dialog] { user-select: none; -webkit-touch-callout: none; }
+.work-card-menu {
+  position: fixed; inset: auto; margin: 0; padding: 0; width: 160px;
+  left: clamp(8px, var(--menu-x), calc(100% - 168px));
+  top: clamp(8px, var(--menu-y), calc(100% - 56px));
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  box-shadow: 0 8px 24px #0008; color: #ff706c;
+}
+.work-card-menu::backdrop { background: #0003; }
+.work-card-menu button {
+  display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between;
+  padding: 8px 14px; border: 0; background: transparent; color: inherit;
+}
+.work-card-menu button:focus-visible { outline-offset: -3px; }
 .batch-work-fields { display: grid; min-width: 0; gap: 14px; margin: 0; border: 0; padding: 0; }
 .batch-work-choice { display: grid; gap: 8px; }
 .batch-work-choice :is(input, select) { width: 100%; }

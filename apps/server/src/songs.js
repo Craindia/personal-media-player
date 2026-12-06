@@ -27,6 +27,17 @@ function describeSong(song) {
   };
 }
 
+export async function removeSongFiles(library, songs) {
+  const covers = new Set(songs.map((song) => song.cover_file));
+  const results = await Promise.allSettled([
+    ...songs.map((song) => rm(join(library.music, song.audio_file), { force: true })),
+    ...[...covers].map((cover) => removeUnusedSongCover(library, cover)),
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') console.error(result.reason);
+  }
+}
+
 export function songsRouter(library, notifyChange) {
   const router = Router();
   const upload = multer({
@@ -119,13 +130,7 @@ export function songsRouter(library, notifyChange) {
     const song = library.deleteSong.get(req.params.id);
     if (!song) return res.sendStatus(204);
     notifyChange();
-    const results = await Promise.allSettled([
-      rm(join(library.music, song.audio_file), { force: true }),
-      removeUnusedSongCover(library, song.cover_file),
-    ]);
-    for (const result of results) {
-      if (result.status === 'rejected') console.error(result.reason);
-    }
+    await removeSongFiles(library, [song]);
     res.sendStatus(204);
   });
 

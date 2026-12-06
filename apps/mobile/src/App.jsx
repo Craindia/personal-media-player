@@ -158,7 +158,7 @@ export function App() {
         </div>
         {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player}
           favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })}
-          onSaved={(message) => { setNotice(message); refresh(); }} /> : !error && <p role="status" className="library-message">正在讀取作品…</p>)}
+          onSaved={(message = '') => { setNotice(message); refresh(); }} /> : !error && <p role="status" className="library-message">正在讀取作品…</p>)}
         <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫">
           <div className="library-tabs" role="group" aria-label="音樂庫分類">
             {libraryViews.map(([key, label]) => (
@@ -166,7 +166,7 @@ export function App() {
             ))}
           </div>
           {view !== 'downloads' && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
-            favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })} onSaved={(message) => { setNotice(message); refresh(); }}>
+            favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })} onSaved={(message = '') => { setNotice(message); refresh(); }}>
             {view === 'favorites' && <section className="favorite-tracks" aria-label="收藏的歌曲">
               <div className="collection-heading">
                 <h2>收藏的歌曲</h2>

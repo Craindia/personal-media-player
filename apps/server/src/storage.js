@@ -121,6 +121,23 @@ export function openLibrary(storageDir) {
   const editSong = db.prepare('UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *');
   const allSongs = db.prepare('SELECT * FROM songs');
   const playlistSongs = db.prepare('SELECT songs.* FROM playlist_songs JOIN songs ON songs.id = song_id WHERE playlist_id = ?');
+  const deleteSong = db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file');
+  const deleteWorkRow = db.prepare("DELETE FROM playlists WHERE id = ? AND id <> 'watch-later' RETURNING cover_file");
+
+  function deleteWork(id, expectedIds) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const songs = playlistSongs.all(id);
+      const work = deleteWorkRow.get(id);
+      if (!work) return { status: 404 };
+      if (songs.length !== expectedIds.size || songs.some((song) => !expectedIds.has(song.id))) return { status: 409 };
+      for (const song of songs) deleteSong.get(song.id);
+      db.exec('COMMIT');
+      return { work, songs };
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+    }
+  }
 
   function editSongs(listId, ids, titles, changes, cover) {
     db.exec('BEGIN IMMEDIATE');
@@ -178,7 +195,8 @@ export function openLibrary(storageDir) {
     editSong,
     editSongs,
     songCoverInUse: db.prepare('SELECT 1 FROM songs WHERE cover_file = ? LIMIT 1'),
-    deleteSong: db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file'),
+    deleteSong,
+    deleteWork,
     playlists: db.prepare(`
       SELECT playlists.id, name, club, series, open_order AS lastOpenedOrder FROM playlists
       LEFT JOIN work_open_history ON work_open_history.work_id = playlists.id

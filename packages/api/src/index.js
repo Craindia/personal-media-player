@@ -8,6 +8,9 @@ async function request(path, options) {
 export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-store' });
 export const getPlaylists = (signal) => request('/api/playlists', { signal, cache: 'no-store' });
 export const recordWorkOpen = (id) => request(`/api/playlists/${encodeURIComponent(id)}/open`, { method: 'POST' });
+export const deleteWork = (id, songIds) => request(`/api/playlists/${encodeURIComponent(id)}`, {
+  method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }),
+});
 export const setWorkFavorite = (id, included) => request(`/api/playlists/${encodeURIComponent(id)}/favorite`, { method: included ? 'PUT' : 'DELETE' });
 export const getCategoryCovers = (signal) => request('/api/playlists/categories', { signal, cache: 'no-store' });
 
