@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getCategoryCovers, getPlaylists, getSongs, watchLibrary } from '@personal-media-player/api';
 import { sortSongs } from '@personal-media-player/player';
 import { Player } from './Player.jsx';
@@ -9,7 +9,10 @@ import { SongEditor } from './SongEditor.jsx';
 import { BatchSongEditor } from './BatchSongEditor.jsx';
 import { ClubBrowser } from './ClubBrowser.jsx';
 import { BatchWorkDialog } from './BatchWorkDialog.jsx';
+import { PlaylistManager } from './PlaylistManager.jsx';
 import { usePlayer } from './usePlayer.js';
+import { useHorizontalSwipe } from './useHorizontalSwipe.js';
+import { useSwipeTransition } from './useSwipeTransition.js';
 
 const pages = [
   ['listen', '立即收聽', '▶'],
@@ -18,7 +21,7 @@ const pages = [
   ['settings', '設定', '⚙︎'],
 ];
 const libraryViews = [['works', '作品'], ['clubs', '社團'], ['artists', '聲優'], ['favorites', '我的最愛'], ['downloads', '下載']];
-const currentPage = () => pages.find(([id]) => location.hash === `#${id}`)?.[0] ?? 'library';
+const currentPage = () => location.hash === '#playlists' ? 'playlists' : pages.find(([id]) => location.hash === `#${id}`)?.[0] ?? 'library';
 
 export function App() {
   const [songs, setSongs] = useState(null);
@@ -28,21 +31,57 @@ export function App() {
   const [playlists, setPlaylists] = useState([]);
   const [covers, setCovers] = useState([]);
   const [view, setView] = useState('works');
+  const libraryContent = useRef(null);
+  const animateLibrarySwipe = useSwipeTransition(view, libraryContent);
   const [page, setPage] = useState(currentPage);
   const [action, setAction] = useState(null);
   const [notice, setNotice] = useState('');
   const [editorId, setEditorId] = useState('');
   const [editorMode, setEditorMode] = useState('single');
   const [batchListId, setBatchListId] = useState('');
+  const batchListGrid = useRef(null);
   const [importedIds, setImportedIds] = useState([]);
-  const player = usePlayer(songs);
+  const [creatingPlaylist, setCreatingPlaylist] = useState(false);
+  const workCoverById = useMemo(() => new Map(covers.filter(({ level }) => level === 'work')
+    .map((cover) => [cover.workId, cover])), [covers]);
+  const defaultCoverBySong = useMemo(() => {
+    const bySong = new Map();
+    for (const list of playlists) {
+      const cover = workCoverById.get(list.id);
+      if (!cover) continue;
+      for (const id of list.songIds) {
+        if (!bySong.has(id)) bySong.set(id, cover);
+      }
+    }
+    return bySong;
+  }, [playlists, workCoverById]);
+  const player = usePlayer(songs, (songId, workId) => {
+    if (workId && playlists.find((list) => list.id === workId)?.songIds.includes(songId)) return workCoverById.get(workId);
+    return defaultCoverBySong.get(songId);
+  });
 
   function refresh() {
     setRevision((value) => value + 1);
   }
 
+  useLayoutEffect(() => {
+    const grid = batchListGrid.current;
+    const firstCard = grid?.firstElementChild;
+    if (!firstCard) return;
+    function limitRows() {
+      const height = firstCard.getBoundingClientRect().height;
+      if (!height) return;
+      const { rowGap, paddingBottom } = getComputedStyle(grid);
+      grid.style.maxHeight = `${Math.ceil(height * 3 + parseFloat(rowGap) * 2 + parseFloat(paddingBottom))}px`;
+    }
+    limitRows();
+    const observer = new ResizeObserver(limitRows);
+    observer.observe(firstCard, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [editorMode]);
+
   useEffect(() => {
-    const onPageChange = () => { setPage(currentPage()); window.scrollTo(0, 0); };
+    const onPageChange = () => { setPage(currentPage()); setCreatingPlaylist(false); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', onPageChange);
     return () => window.removeEventListener('hashchange', onPageChange);
   }, []);
@@ -104,15 +143,32 @@ export function App() {
     setQuery('');
   }
 
+  const librarySwipe = useHorizontalSwipe((direction) => {
+    const index = libraryViews.findIndex(([id]) => id === view);
+    const next = libraryViews[index + direction]?.[0];
+    if (!next) return;
+    animateLibrarySwipe(direction);
+    selectView(next);
+  }, 'input, select, textarea, dialog, [contenteditable=true]');
+
   return (
     <>
       <main className="layout">
         <header className="page-header">
-          <h1>{page === 'library' ? '音樂庫' : pages.find(([id]) => id === page)[1]}</h1>
-          {page === 'library' && songs && <p>{songs.length} 首歌曲</p>}
+          {page === 'playlists' && <a className="page-back" href="#tools" aria-label="返回匯入與編輯">←</a>}
+          <div className="page-heading">
+            <h1>{page === 'playlists' ? '播放清單管理' : page === 'library' ? '音樂庫' : pages.find(([id]) => id === page)[1]}</h1>
+            {page === 'library' && songs && <p>{songs.length} 首歌曲</p>}
+          </div>
+          {(page === 'listen' || page === 'library') && <img className="page-mascot" src="/theme/rabbit.webp" alt="" />}
+          {page === 'tools' && <a className="page-tools-link secondary" href="#playlists">播放清單管理</a>}
+          {page === 'playlists' && <button className="primary" type="button" aria-expanded={creatingPlaylist}
+            onClick={() => setCreatingPlaylist((value) => !value)}>＋ 新增清單</button>}
         </header>
         {page !== 'settings' && error && <p role="alert" className="library-message errors">{error}</p>}
         {page !== 'settings' && notice && <p role="status" className="library-message">{notice}</p>}
+        {page === 'playlists' && <PlaylistManager works={works} covers={covers} songsById={songsById}
+          creating={creatingPlaylist} onCancelCreate={() => setCreatingPlaylist(false)} onSaved={() => { setNotice(''); refresh(); }} />}
         <div hidden={page !== 'tools'}>
           <Upload onImported={(ids) => { setNotice(''); refresh(); setImportedIds(ids); }} />
           <section className="collection song-editor" aria-labelledby="song-editor-title">
@@ -131,7 +187,7 @@ export function App() {
           }} />}
           </> : <>
             <h3 id="batch-song-list-title">選擇要編輯的清單</h3>
-            <ul className="category-grid batch-song-lists" aria-labelledby="batch-song-list-title">
+            <ul ref={batchListGrid} className="category-grid batch-song-lists" aria-labelledby="batch-song-list-title">
               {batchLists.map(({ id, name, context, coverUrl, icon }) => (
                 <li key={id} className="category-card">
                   <button type="button" className="category-card-open" aria-pressed={id === batchListId}
@@ -159,12 +215,13 @@ export function App() {
         {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player}
           favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })}
           onSaved={(message = '') => { setNotice(message); refresh(); }} /> : !error && <p role="status" className="library-message">正在讀取作品…</p>)}
-        <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫">
+        <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫" {...librarySwipe}>
           <div className="library-tabs" role="group" aria-label="音樂庫分類">
             {libraryViews.map(([key, label]) => (
               <button key={key} type="button" aria-pressed={view === key} onClick={() => selectView(key)}>{label}</button>
             ))}
           </div>
+          <div ref={libraryContent}>
           {view !== 'downloads' && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
             favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })} onSaved={(message = '') => { setNotice(message); refresh(); }}>
             {view === 'favorites' && <section className="favorite-tracks" aria-label="收藏的歌曲">
@@ -178,7 +235,7 @@ export function App() {
               {!visible.length && <p className="library-message">{search ? '找不到符合的歌曲。' : '目前沒有收藏的歌曲。'}</p>}
               <ul className="song-list" aria-label="歌曲一覽">
                 {visible.map((song) => (
-                  <SongRow key={song.id} song={song} active={player.song?.id === song.id}
+                  <SongRow key={song.id} song={song} fallbackCoverUrl={defaultCoverBySong.get(song.id)?.coverUrl} active={player.song?.id === song.id}
                     onPlay={() => player.select(song, visible, null)} onActions={() => setAction({ song })} />
                 ))}
               </ul>
@@ -186,12 +243,13 @@ export function App() {
           </ClubBrowser>}
           {!songs && !error && view !== 'downloads' && <p role="status" className="library-message">正在讀取歌曲…</p>}
           {view === 'downloads' && <p className="library-message">目前沒有已下載的內容。</p>}
+          </div>
         </section>
       </main>
       <div className="app-dock">
         <Player player={player} workName={playingWork?.name || player.song?.album} />
         <nav className="dock-nav" aria-label="主要導覽">
-          {pages.map(([id, label, icon]) => <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
+          {pages.map(([id, label, icon]) => <a key={id} href={`#${id}`} aria-current={page === id || (id === 'tools' && page === 'playlists') ? 'page' : undefined}>
             <span aria-hidden="true" className="dock-icon">{icon}</span><span>{label}</span>
           </a>)}
         </nav>

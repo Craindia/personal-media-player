@@ -50,6 +50,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
   const workChoices = view === 'artists' ? works.filter((item) => artistWorkIds.has(item.id)) : view === 'clubs' ? seriesWorks
     : view === 'favorites' ? worksByActivity(works, workFavorites) : works;
   const work = workChoices.find((item) => item.id === workId);
+  const workCoverUrl = work && covers.find((cover) => cover.level === 'work' && cover.workId === work.id)?.coverUrl;
   const queue = sortSongs((work?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean));
   const level = view === 'artists' && !activeArtist ? 'artist'
     : view !== 'clubs' || activeSeries !== null ? 'work' : activeClub === null ? 'club' : 'series';
@@ -174,7 +175,10 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
           if (heldCard.current !== event.currentTarget || event.detail === 0) openEntry(entry);
           heldCard.current = null;
         }}>
-        <span className="category-card-art" aria-hidden="true">{entry.coverUrl && <img src={entry.coverUrl} alt="" draggable={false} />}</span>
+        <span className="category-card-art" aria-hidden="true">
+          <img className={entry.coverUrl ? undefined : 'mascot-placeholder'} src={entry.coverUrl || '/theme/rabbit.webp'}
+            alt="" loading="lazy" draggable={false} />
+        </span>
         <span className="category-card-label">
           <span className="category-card-name">{entry.name}</span>
           {entry.context && <span className="category-card-context">{entry.context}</span>}
@@ -227,7 +231,8 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       setWorkAction(null);
       onSaved();
     }} />}
-    {shelves?.map(([label, items, empty], index) => <section className="work-shelf" key={label} aria-labelledby={`${titleId}-shelf-${index}`}>
+    {shelves?.map(([label, items, empty], index) => <section className={index === 2 ? 'work-shelf work-shelf-favorites' : 'work-shelf'}
+      key={label} aria-labelledby={`${titleId}-shelf-${index}`}>
       <h2 id={`${titleId}-shelf-${index}`}>{label}</h2>
       {items.length ? <ul className="work-shelf-cards">{items.map((item) => renderCard(workEntry(item)))}</ul>
         : <p className="library-message">{empty}</p>}
@@ -244,7 +249,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       }} />}
       {!queue.length && <p className="library-message">這個作品目前沒有歌曲。</p>}
       <ul className="song-list" aria-label={`${work.name}的歌曲`}>
-        {queue.map((song) => <SongRow key={song.id} song={song} active={player.song?.id === song.id}
+        {queue.map((song) => <SongRow key={song.id} song={song} fallbackCoverUrl={workCoverUrl} active={player.song?.id === song.id}
           onPlay={() => player.select(song, queue, work.id)} onActions={() => onActions(song, work)} />)}
       </ul>
     </section>}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { adjacentSong } from '@personal-media-player/player';
 import { useMediaSession } from './useMediaSession.js';
 
-export function usePlayer(librarySongs) {
+export function usePlayer(librarySongs, getWorkCover) {
   const audio = useRef(null);
   const audioElement = useRef(null);
   const videoElement = useRef(null);
@@ -95,7 +95,10 @@ export function usePlayer(librarySongs) {
     setPosition(target);
   }, []);
 
-  useMediaSession({ audio, song, previous, next, select, play, pause, seek, playing, duration, position });
+  const workCover = song && !song.coverUrl ? getWorkCover(song.id, workId) : null;
+  const coverUrl = song?.coverUrl || workCover?.coverUrl;
+  const artworkUrl = song?.artworkUrl || workCover?.artworkUrl;
+  useMediaSession({ audio, song, artworkUrl, previous, next, select, play, pause, seek, playing, duration, position });
 
   function updateTimeline(event) {
     const media = event.currentTarget;
@@ -108,7 +111,7 @@ export function usePlayer(librarySongs) {
   };
 
   return {
-    song, workId, playing, position, duration, error, audioElement, videoElement, videoRatio, select, previous, next, seek,
+    song, workId, coverUrl, playing, position, duration, error, audioElement, videoElement, videoRatio, select, previous, next, seek,
     seekBy(seconds) {
       seek(audio.current.currentTime + seconds);
     },

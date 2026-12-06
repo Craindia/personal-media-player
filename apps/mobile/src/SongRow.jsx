@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { formatTime } from '@personal-media-player/player';
 import { Artwork } from './Artwork.jsx';
 
-export function SongRow({ song, active, onPlay, onActions }) {
+export function SongRow({ song, fallbackCoverUrl, active, onPlay, onActions }) {
   const press = useRef(null);
   const held = useRef(false);
 
@@ -29,7 +29,7 @@ export function SongRow({ song, active, onPlay, onActions }) {
         onPointerLeave={cancelPress} onPointerCancel={cancelPress} onPointerUp={cancelPress}
         onContextMenu={(event) => { event.preventDefault(); cancelPress(); held.current = true; onActions(); }}
         onClick={(event) => { if (!held.current || event.detail === 0) onPlay(); held.current = false; }}>
-        <Artwork song={song} />
+        <Artwork song={song} fallbackCoverUrl={fallbackCoverUrl} />
         <span className="song-text">
           <strong>{song.title}</strong>
           <span>{[song.artist || '未知聲優', song.album].filter(Boolean).join(' · ')}</span>

@@ -1,7 +1,8 @@
-export function Artwork({ song }) {
+export function Artwork({ song, fallbackCoverUrl }) {
+  const coverUrl = song?.coverUrl || fallbackCoverUrl;
   return (
     <span className="artwork" aria-hidden="true">
-      {song?.coverUrl ? <img src={song.coverUrl} alt="" /> : '♫'}
+      {coverUrl ? <img src={coverUrl} alt="" /> : '♫'}
     </span>
   );
 }

@@ -2,10 +2,9 @@ import { extname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { json, Router } from 'express';
 import multer from 'multer';
-import sharp from 'sharp';
 import { audioMimeType, coverMimeType, importSong } from './import-song.js';
 import { editSong, editSongs, removeUnusedSongCover } from './edit-song.js';
-import { maxCoverMiB } from './cover-files.js';
+import { maxCoverMiB, sendArtwork } from './cover-files.js';
 
 function describeSong(song) {
   const coverVersion = song.cover_file && `?v=${encodeURIComponent(song.cover_file)}`;
@@ -154,21 +153,7 @@ export function songsRouter(library, notifyChange) {
     res.sendFile(join(library.covers, cover));
   });
 
-  router.get('/:id/artwork.jpg', async (req, res) => {
-    const cover = res.locals.song.cover_file;
-    if (!cover) return res.sendStatus(404);
-
-    const image = await sharp(join(library.covers, cover), { limitInputPixels: 25_000_000 })
-      .autoOrient()
-      .resize(512, 512, { fit: 'cover' })
-      .flatten({ background: '#141513' })
-      .jpeg({ quality: 88 })
-      .toBuffer()
-      .catch(() => null);
-    if (!image) return res.sendStatus(404);
-    res.set('Cache-Control', req.query.v === cover ? 'private, max-age=86400' : 'no-cache');
-    res.type('image/jpeg').send(image);
-  });
+  router.get('/:id/artwork.jpg', (req, res) => sendArtwork(library, res.locals.song.cover_file, req, res));
 
   return router;
 }

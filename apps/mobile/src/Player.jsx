@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatTime } from '@personal-media-player/player';
 import { Artwork } from './Artwork.jsx';
+import { horizontalSwipeDirection, useHorizontalSwipe } from './useHorizontalSwipe.js';
+import { useSwipeTransition } from './useSwipeTransition.js';
+
+function swipeTrack(player, direction, animate) {
+  const target = direction === 1 ? player.next : player.previous;
+  if (!target) return;
+  animate(direction);
+  player.select(target);
+}
 
 function MarqueeLine({ as: Tag = 'span', text }) {
   const line = useRef(null);
@@ -75,6 +84,7 @@ function PlaybackTimeline({ player }) {
 function FullPlayer({ player, expanded, onClose }) {
   const dialog = useRef(null);
   const videoSurface = useRef(null);
+  const playerContent = useRef(null);
   const gesture = useRef(null);
   const fullscreenSwipe = useRef(null);
   const suppressVideoClick = useRef(false);
@@ -87,6 +97,10 @@ function FullPlayer({ player, expanded, onClose }) {
   const [fullscreenError, setFullscreenError] = useState('');
   const { song, error } = player;
   const { videoElement, videoRatio } = player;
+  const animateTrackSwipe = useSwipeTransition(song?.id, videoFullscreen ? videoElement : playerContent);
+  const trackSwipe = useHorizontalSwipe((direction) => {
+    if (!videoFullscreen) swipeTrack(player, direction, animateTrackSwipe);
+  }, 'button:not(.video-controls-toggle), input');
 
   useEffect(() => {
     const element = dialog.current;
@@ -152,8 +166,8 @@ function FullPlayer({ player, expanded, onClose }) {
     const bounds = event.currentTarget.parentElement.getBoundingClientRect();
     const x = (event.clientX - bounds.left) / bounds.width;
     const y = (event.clientY - bounds.top) / bounds.height;
-    if (x < .2 || x > .8 || y < .2 || y > .8) return;
-    fullscreenSwipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    const centered = x >= .2 && x <= .8 && y >= .2 && y <= .8;
+    fullscreenSwipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, centered };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -166,7 +180,13 @@ function FullPlayer({ player, expanded, onClose }) {
     const rotated = matchMedia('(orientation: portrait) and (pointer: coarse)').matches;
     const down = rotated ? -dx : dy;
     const across = rotated ? dy : dx;
-    if (down < 56 || down <= Math.abs(across)) return;
+    const direction = horizontalSwipeDirection(across, down);
+    if (direction) {
+      suppressVideoClick.current = true;
+      swipeTrack(player, direction, animateTrackSwipe);
+      return;
+    }
+    if (!start.centered || down < 56 || down <= Math.abs(across)) return;
     suppressVideoClick.current = true;
     void toggleVideoFullscreen();
   }
@@ -184,11 +204,12 @@ function FullPlayer({ player, expanded, onClose }) {
     }
     else onClose();
   }}>
-    <div className="full-player-shell" style={{ transform: pull ? `translateY(${pull}px)` : undefined }}>
+    <div className="full-player-shell" {...(!videoFullscreen ? trackSwipe : {})}
+      style={{ transform: pull ? `translateY(${pull}px)` : undefined }}>
       <button type="button" className="full-player-close" aria-label="收合播放器" onClick={onClose}>
         <span aria-hidden="true" />
       </button>
-      <div className="full-player-content">
+      <div className="full-player-content" ref={playerContent}>
         <div ref={videoSurface} className={`full-player-cover${videoRatio ? ' full-player-video' : ''}${viewportFullscreen ? ' video-viewport-fullscreen' : ''}`} onPointerDown={(event) => {
           if (videoFullscreen || event.target.closest('button') || !event.isPrimary || event.pointerType !== 'touch') return;
           gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -239,8 +260,8 @@ function FullPlayer({ player, expanded, onClose }) {
               </div>
             </div>
           </div>
-          {!videoRatio && (song?.coverUrl
-            ? <img src={song.coverUrl} alt="歌曲封面" draggable={false} />
+          {!videoRatio && (player.coverUrl
+            ? <img src={player.coverUrl} alt="歌曲封面" draggable={false} />
             : <span aria-hidden="true">♫</span>)}
         </div>
         <div className="full-player-details">
@@ -259,18 +280,21 @@ function FullPlayer({ player, expanded, onClose }) {
 export function Player({ player, workName }) {
   const [expanded, setExpanded] = useState(false);
   const { song, error } = player;
+  const nowPlaying = useRef(null);
+  const animateTrackSwipe = useSwipeTransition(song?.id, nowPlaying);
+  const trackSwipe = useHorizontalSwipe((direction) => swipeTrack(player, direction, animateTrackSwipe));
   const videoId = song?.mediaType === 'video' ? song.id : null;
   useEffect(() => {
     if (videoId) setExpanded(true);
   }, [videoId]);
   return (
     <>
-      <section className="player" aria-label="播放器" onClick={(event) => {
+      <section className="player" aria-label="播放器" {...trackSwipe} onClick={(event) => {
         if (!event.target.closest('button')) setExpanded(true);
       }}>
         <audio ref={player.audioElement} preload="metadata" {...player.events} />
-        <button type="button" className="now-playing" aria-label="展開完整播放器" aria-haspopup="dialog" onClick={() => setExpanded(true)}>
-          <Artwork song={song} />
+        <button ref={nowPlaying} type="button" className="now-playing" aria-label="展開完整播放器" aria-haspopup="dialog" onClick={() => setExpanded(true)}>
+          {song ? <Artwork song={song} fallbackCoverUrl={player.coverUrl} /> : <span className="artwork" aria-hidden="true"><img src="/theme/rabbit.webp" alt="" /></span>}
           <span className="song-text">
             <MarqueeLine as="strong" key={song?.id ?? 'empty'} text={song?.title ?? '尚未選擇歌曲'} />
             {workName && <MarqueeLine key={workName} text={workName} />}

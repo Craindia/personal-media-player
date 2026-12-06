@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import multer from 'multer';
-import { maxCoverMiB, newCoverFilename, removeCover, writeCover } from './cover-files.js';
+import { maxCoverMiB, newCoverFilename, removeCover, sendArtwork, writeCover } from './cover-files.js';
 
 const artistNames = (value) => value.split('、').map((name) => name.trim()).filter(Boolean);
 
@@ -43,6 +43,7 @@ export function addCategoryCoverRoutes(router, library, notifyChange) {
     const workCovers = library.workCovers.all().map(({ id, cover_file }) => ({
       level: 'work', workId: id,
       coverUrl: `/api/playlists/category-cover?${new URLSearchParams({ level: 'work', workId: id, v: cover_file })}`,
+      artworkUrl: `/api/playlists/work-artwork.jpg?${new URLSearchParams({ workId: id, v: cover_file })}`,
     }));
     const artistWorks = new Map();
     for (const { artist, playlist_id } of library.artistWorks.all()) {
@@ -60,6 +61,12 @@ export function addCategoryCoverRoutes(router, library, notifyChange) {
       };
     });
     res.json([...categoryCovers, ...workCovers, ...artists]);
+  });
+
+  router.get('/work-artwork.jpg', (req, res) => {
+    const { workId } = req.query;
+    const cover = typeof workId === 'string' && library.getWorkCover.get(workId)?.cover_file;
+    return sendArtwork(library, cover, req, res);
   });
 
   router.use('/category-cover', (req, res, next) => {

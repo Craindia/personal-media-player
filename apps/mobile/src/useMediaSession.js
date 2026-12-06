@@ -9,14 +9,14 @@ function setAction(session, action, handler) {
   }
 }
 
-export function useMediaSession({ audio, song, previous, next, select, play, pause, seek, playing, position, duration }) {
+export function useMediaSession({ audio, song, artworkUrl, previous, next, select, play, pause, seek, playing, position, duration }) {
   const session = navigator.mediaSession;
 
   useEffect(() => {
     if (!session || !song || typeof MediaMetadata !== 'function') return;
     const fallback = { src: new URL('/icons/music-512.png', location.origin).href, sizes: '512x512', type: 'image/png' };
-    const cover = song.artworkUrl && {
-      src: new URL(song.artworkUrl, location.origin).href, sizes: '512x512', type: 'image/jpeg',
+    const cover = artworkUrl && {
+      src: new URL(artworkUrl, location.origin).href, sizes: '512x512', type: 'image/jpeg',
     };
     const metadata = {
       title: song.title,
@@ -37,7 +37,7 @@ export function useMediaSession({ audio, song, previous, next, select, play, pau
       if (image) image.onerror = null;
       session.metadata = null;
     };
-  }, [session, song]);
+  }, [session, song, artworkUrl]);
 
   useEffect(() => {
     if (!session || !song || typeof session.setActionHandler !== 'function') return;

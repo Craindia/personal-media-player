@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteWork } from '@personal-media-player/api';
 
-export function WorkActions({ work, anchor, onClose, onDeleted }) {
+export function WorkActions({ work, anchor, onClose, onDeleted, confirmImmediately = false }) {
   const dialog = useRef(null);
   const pressedInDialog = useRef(false);
   const backdropPressed = useRef(false);
   const cancel = useRef(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(confirmImmediately);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
