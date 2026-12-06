@@ -230,7 +230,7 @@ function FullPlayer({ player, expanded, onClose }) {
         }} onPointerCancel={resetGesture} onLostPointerCapture={resetGesture}>
           <div className="video-stage" hidden={!videoRatio} style={{ '--video-ratio': videoRatio || 1 }}>
             <div className="video-picture">
-              <video ref={videoElement} preload="metadata" playsInline aria-label="MP4 影片" {...player.events} />
+              <video ref={videoElement} preload="metadata" playsInline aria-label="影片畫面" {...player.events} />
               <button type="button" className="video-controls-toggle" aria-label="顯示或隱藏影片控制列"
                 aria-expanded={showVideoControls} aria-controls="landscape-video-controls"
                 onPointerDown={startFullscreenSwipe} onPointerUp={finishFullscreenSwipe}

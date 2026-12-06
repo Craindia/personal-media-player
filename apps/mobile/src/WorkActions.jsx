@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteWork } from '@personal-media-player/api';
 
-export function WorkActions({ work, anchor, onClose, onDeleted, confirmImmediately = false }) {
+export function WorkActions({ work, anchor, initialTouch, onClose, onDeleted, confirmImmediately = false }) {
   const dialog = useRef(null);
   const pressedInDialog = useRef(false);
   const backdropPressed = useRef(false);
   const cancel = useRef(null);
+  const touchOrigin = useRef(initialTouch);
   const [confirm, setConfirm] = useState(confirmImmediately);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -19,6 +20,36 @@ export function WorkActions({ work, anchor, onClose, onDeleted, confirmImmediate
   useEffect(() => {
     if (confirm) cancel.current?.focus();
   }, [confirm]);
+
+  useEffect(() => {
+    if (confirm) return;
+    function startTouch(event) {
+      const touch = event.touches[0];
+      touchOrigin.current = touch && { x: touch.clientX, y: touch.clientY };
+    }
+    function moveTouch(event) {
+      const origin = touchOrigin.current;
+      const touch = event.touches[0];
+      if (origin && touch && Math.hypot(touch.clientX - origin.x, touch.clientY - origin.y) > 10) {
+        touchOrigin.current = null;
+        onClose();
+      }
+    }
+    function endTouch() {
+      touchOrigin.current = null;
+    }
+    const options = { capture: true, passive: true };
+    document.addEventListener('touchstart', startTouch, options);
+    document.addEventListener('touchmove', moveTouch, options);
+    document.addEventListener('touchend', endTouch, options);
+    document.addEventListener('touchcancel', endTouch, options);
+    return () => {
+      document.removeEventListener('touchstart', startTouch, options);
+      document.removeEventListener('touchmove', moveTouch, options);
+      document.removeEventListener('touchend', endTouch, options);
+      document.removeEventListener('touchcancel', endTouch, options);
+    };
+  }, [confirm, onClose]);
 
   async function remove() {
     if (busy) return;

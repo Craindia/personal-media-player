@@ -16,7 +16,7 @@ function describeSong(song) {
     trackNumber: song.track_no,
     discNumber: song.disc_no,
     duration: song.duration,
-    mediaType: extname(song.audio_file).toLowerCase() === '.mp4' ? 'video' : 'audio',
+    mediaType: audioMimeType(song.audio_file)?.startsWith('video/') ? 'video' : 'audio',
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
     downloadUrl: `/api/songs/${song.id}/download`,

@@ -13,6 +13,7 @@ import { PlaylistManager } from './PlaylistManager.jsx';
 import { usePlayer } from './usePlayer.js';
 import { useHorizontalSwipe } from './useHorizontalSwipe.js';
 import { useSwipeTransition } from './useSwipeTransition.js';
+import { CoverPrivacy } from './coverPrivacy.js';
 
 const pages = [
   ['listen', '立即收聽', '▶'],
@@ -36,6 +37,7 @@ export function App() {
   const [page, setPage] = useState(currentPage);
   const [action, setAction] = useState(null);
   const [notice, setNotice] = useState('');
+  const [coverPrivacy, setCoverPrivacy] = useState(() => localStorage.getItem('cover-privacy') === 'on');
   const [editorId, setEditorId] = useState('');
   const [editorMode, setEditorMode] = useState('single');
   const [batchListId, setBatchListId] = useState('');
@@ -58,11 +60,27 @@ export function App() {
   const player = usePlayer(songs, (songId, workId) => {
     if (workId && playlists.find((list) => list.id === workId)?.songIds.includes(songId)) return workCoverById.get(workId);
     return defaultCoverBySong.get(songId);
-  });
+  }, coverPrivacy);
 
   function refresh() {
     setRevision((value) => value + 1);
   }
+
+  function toggleCoverPrivacy() {
+    const next = !coverPrivacy;
+    localStorage.setItem('cover-privacy', next ? 'on' : 'off');
+    setCoverPrivacy(next);
+  }
+
+  useEffect(() => {
+    function syncCoverPrivacy(event) {
+      if (event.key === 'cover-privacy' || event.key === null) {
+        setCoverPrivacy(localStorage.getItem('cover-privacy') === 'on');
+      }
+    }
+    window.addEventListener('storage', syncCoverPrivacy);
+    return () => window.removeEventListener('storage', syncCoverPrivacy);
+  }, []);
 
   useLayoutEffect(() => {
     const grid = batchListGrid.current;
@@ -152,7 +170,7 @@ export function App() {
   }, 'input, select, textarea, dialog, [contenteditable=true]');
 
   return (
-    <>
+    <CoverPrivacy.Provider value={coverPrivacy}>
       <main className="layout">
         <header className="page-header">
           {page === 'playlists' && <a className="page-back" href="#tools" aria-label="返回匯入與編輯">←</a>}
@@ -167,6 +185,10 @@ export function App() {
         </header>
         {page !== 'settings' && error && <p role="alert" className="library-message errors">{error}</p>}
         {page !== 'settings' && notice && <p role="status" className="library-message">{notice}</p>}
+        {page === 'settings' && <button type="button" className="settings-switch" role="switch"
+          aria-checked={coverPrivacy} onClick={toggleCoverPrivacy}>
+          <span>防窺視</span><span className="settings-switch-track" aria-hidden="true" />
+        </button>}
         {page === 'playlists' && <PlaylistManager works={works} covers={covers} songsById={songsById}
           creating={creatingPlaylist} onCancelCreate={() => setCreatingPlaylist(false)} onSaved={() => { setNotice(''); refresh(); }} />}
         <div hidden={page !== 'tools'}>
@@ -193,7 +215,9 @@ export function App() {
                   <button type="button" className="category-card-open" aria-pressed={id === batchListId}
                     title={[name, context].filter(Boolean).join(' · ')} onClick={() => setBatchListId(id)}>
                     <span className="category-card-art" aria-hidden="true">
-                      {coverUrl ? <img src={coverUrl} alt="" loading="lazy" draggable={false} /> : icon}
+                      {!coverPrivacy && coverUrl
+                        ? <img src={coverUrl} alt="" loading="lazy" draggable={false} />
+                        : icon || <span className="mascot-placeholder" />}
                     </span>
                     <span className="category-card-label">
                       <span className="category-card-name">{name}</span>
@@ -264,6 +288,6 @@ export function App() {
         isFavorite={favorites?.songIds.includes(action.song.id) ?? false}
         onEdit={() => { setEditorMode('single'); setEditorId(action.song.id); setAction(null); location.hash = 'tools'; setPage('tools'); }}
         onClose={() => setAction(null)} onChange={(message) => { setNotice(message); refresh(); }} />}
-    </>
+    </CoverPrivacy.Provider>
   );
 }

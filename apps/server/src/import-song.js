@@ -16,13 +16,15 @@ export function coverMimeType(filename) {
   return filename ? coverTypes.get(extname(filename).toLowerCase()) ?? null : null;
 }
 
+const mp4Format = { mime: 'video/mp4', matches: ({ hasVideo, trackInfo }) =>
+  hasVideo || trackInfo.some(({ audio }) => audio?.channels > 0) };
 const audioFormats = new Map([
   ['.mp3', { mime: 'audio/mpeg', matches: ({ container, codec }) =>
     container === 'MPEG' && /^MPEG (1|2|2\.5) Layer 3$/.test(codec ?? '') }],
   ['.wav', { mime: 'audio/wav', matches: ({ container, codec }) => container === 'WAVE' && Boolean(codec) }],
   ['.flac', { mime: 'audio/flac', matches: ({ container }) => container === 'FLAC' }],
-  ['.mp4', { mime: 'video/mp4', matches: ({ hasVideo, trackInfo }) =>
-    hasVideo || trackInfo.some(({ audio }) => audio?.channels > 0) }],
+  ['.mp4', mp4Format],
+  ['.m4v', mp4Format],
 ]);
 const mp4FileTypes = new Set(['mp4', 'm4a', 'm4v']);
 
@@ -35,17 +37,18 @@ export async function importSong(file, library) {
   const extension = extname(originalName);
   const audioExtension = extension.toLowerCase();
   const audioFormat = audioFormats.get(audioExtension);
+  const isMp4Container = audioFormat === mp4Format;
   const pathsToRemove = [file.path];
 
   try {
     if (!audioFormat) {
-      return { error: '請使用 MP3、WAV、FLAC 或 MP4 檔案。' };
+      return { error: '請使用 MP3、WAV、FLAC、MP4 或 M4V 檔案。' };
     }
 
     let metadata;
     try {
-      if (audioExtension === '.mp4' && !mp4FileTypes.has((await fileTypeFromFile(file.path))?.ext)) {
-        return { error: '檔案內容與 MP4 副檔名不符。' };
+      if (isMp4Container && !mp4FileTypes.has((await fileTypeFromFile(file.path))?.ext)) {
+        return { error: '檔案內容與影片副檔名不符。' };
       }
       metadata = await parseFile(file.path, { duration: true });
     } catch {
@@ -55,10 +58,10 @@ export async function importSong(file, library) {
     const { common, format } = metadata;
     const duration = Number.isFinite(format.duration) && format.duration > 0 ? format.duration : null;
     const matchesFormat = audioFormat.matches(format);
-    if (audioExtension === '.mp4' && !matchesFormat) {
-      return { error: 'MP4 檔案沒有可讀取的影像或音軌。' };
+    if (isMp4Container && !matchesFormat) {
+      return { error: '影片檔案沒有可讀取的影像或音軌。' };
     }
-    if (!matchesFormat || (duration === null && !(audioExtension === '.mp4' && format.hasVideo))) {
+    if (!matchesFormat || (duration === null && !(isMp4Container && format.hasVideo))) {
       return { error: '音訊無效，或檔案內容與副檔名不符。' };
     }
 

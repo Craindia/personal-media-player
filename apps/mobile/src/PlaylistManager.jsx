@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { CoverPrivacy } from './coverPrivacy.js';
 import { formatTime } from '@personal-media-player/player';
 import { WorkActions } from './WorkActions.jsx';
 import { WorkEditor } from './WorkEditor.jsx';
 
 export function PlaylistManager({ works, covers, songsById, creating, onCancelCreate, onSaved }) {
+  const privateCovers = useContext(CoverPrivacy);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const workCovers = new Map(covers.filter(({ level }) => level === 'work').map(({ workId, coverUrl }) => [workId, coverUrl]));
@@ -16,12 +18,12 @@ export function PlaylistManager({ works, covers, songsById, creating, onCancelCr
     }} />}
     <ul className="playlist-manager-list">
       {works.map((work) => {
-        const cover = workCovers.get(work.id);
+        const cover = !privateCovers && workCovers.get(work.id);
         const duration = work.songIds.reduce((total, id) => total + (songsById.get(id)?.duration || 0), 0);
         return <li key={work.id} className="playlist-manager-item">
           <div className="playlist-manager-row">
             <span aria-hidden="true" className="playlist-manager-cover">
-              <img className={cover ? undefined : 'mascot-placeholder'} src={cover || '/theme/rabbit.webp'} loading="lazy" alt="" />
+              {cover ? <img src={cover} loading="lazy" alt="" /> : <span className="mascot-placeholder" />}
             </span>
             <div className="playlist-manager-info">
               <strong>{work.name}</strong>

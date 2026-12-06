@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adjacentSong } from '@personal-media-player/player';
 import { useMediaSession } from './useMediaSession.js';
+import { defaultCover } from './coverPrivacy.js';
 
-export function usePlayer(librarySongs, getWorkCover) {
+export function usePlayer(librarySongs, getWorkCover, privateCovers) {
   const audio = useRef(null);
   const audioElement = useRef(null);
   const videoElement = useRef(null);
@@ -96,9 +97,9 @@ export function usePlayer(librarySongs, getWorkCover) {
   }, []);
 
   const workCover = song && !song.coverUrl ? getWorkCover(song.id, workId) : null;
-  const coverUrl = song?.coverUrl || workCover?.coverUrl;
+  const coverUrl = privateCovers && song ? defaultCover : song?.coverUrl || workCover?.coverUrl;
   const artworkUrl = song?.artworkUrl || workCover?.artworkUrl;
-  useMediaSession({ audio, song, artworkUrl, previous, next, select, play, pause, seek, playing, duration, position });
+  useMediaSession({ audio, song, artworkUrl, privateCovers, previous, next, select, play, pause, seek, playing, duration, position });
 
   function updateTimeline(event) {
     const media = event.currentTarget;

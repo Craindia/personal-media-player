@@ -9,13 +9,16 @@ function setAction(session, action, handler) {
   }
 }
 
-export function useMediaSession({ audio, song, artworkUrl, previous, next, select, play, pause, seek, playing, position, duration }) {
+export function useMediaSession({ audio, song, artworkUrl, privateCovers, previous, next, select, play, pause, seek, playing, position, duration }) {
   const session = navigator.mediaSession;
 
   useEffect(() => {
     if (!session || !song || typeof MediaMetadata !== 'function') return;
-    const fallback = { src: new URL('/icons/music-512.png', location.origin).href, sizes: '512x512', type: 'image/png' };
-    const cover = artworkUrl && {
+    const fallback = {
+      src: new URL(privateCovers ? '/theme/rabbit-512.png' : '/icons/music-512.png', location.origin).href,
+      sizes: '512x512', type: 'image/png',
+    };
+    const cover = !privateCovers && artworkUrl && {
       src: new URL(artworkUrl, location.origin).href, sizes: '512x512', type: 'image/jpeg',
     };
     const metadata = {
@@ -37,7 +40,7 @@ export function useMediaSession({ audio, song, artworkUrl, previous, next, selec
       if (image) image.onerror = null;
       session.metadata = null;
     };
-  }, [session, song, artworkUrl]);
+  }, [session, song, artworkUrl, privateCovers]);
 
   useEffect(() => {
     if (!session || !song || typeof session.setActionHandler !== 'function') return;

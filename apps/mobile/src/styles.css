@@ -40,6 +40,19 @@ h2 { font-size: 1.125rem; }
 .page-back { display: grid; place-items: center; color: var(--ink); background: #fff; text-decoration: none; }
 .page-tools-link { display: grid; place-items: center; color: var(--ink); text-decoration: none; }
 .page-header :is(.page-tools-link, .primary) { font-size: .78rem; padding-inline: 10px; }
+.settings-switch {
+  display: flex; width: 100%; max-width: 520px; min-height: 56px; align-items: center;
+  justify-content: space-between; gap: 12px; padding: 8px 14px; border: var(--stroke);
+  border-radius: 17px; background: var(--pink); box-shadow: var(--card-shadow); color: var(--ink); text-align: left;
+}
+.settings-switch-track {
+  display: flex; flex: 0 0 46px; height: 26px; align-items: center; padding: 2px;
+  border: 1px solid var(--ink); border-radius: 999px; background: var(--surface);
+}
+.settings-switch-track::before {
+  content: ''; width: 20px; height: 20px; border: 1px solid var(--ink); border-radius: 50%; background: #fff;
+}
+.settings-switch[aria-checked=true] .settings-switch-track { justify-content: flex-end; background: var(--mint); }
 .work-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
 .drop-zone { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; border: 1px dashed var(--accent); border-radius: 18px; padding: clamp(16px, 4vw, 27px); background: var(--panel); }
 .drop-zone.is-dragging { border-color: var(--accent); background: var(--pink); }
@@ -82,6 +95,7 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .category-card-open:focus-visible { outline-offset: -3px; }
 .category-card-art { display: block; min-height: 0; width: 100%; overflow: hidden; background: var(--tile); border: 1px solid var(--ink); border-radius: 12px; }
 .category-card-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mascot-placeholder { display: block; width: 100%; height: 100%; background: var(--pink) url('/theme/rabbit.webp') center / cover no-repeat; }
 :is(.category-card, .playlist-manager-item):nth-child(3n + 2) .mascot-placeholder { filter: hue-rotate(145deg) saturate(.72); }
 :is(.category-card, .playlist-manager-item):nth-child(3n) .mascot-placeholder { filter: hue-rotate(45deg) saturate(.82); }
 .category-card-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 0; min-width: 0; padding: 4px 10px; overflow: hidden; }
@@ -107,13 +121,6 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .work-shelf-cards { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0; padding: 0 0 4px; list-style: none; }
 .work-shelf-cards::-webkit-scrollbar { display: none; }
 .work-shelf-cards > li { flex: 0 0 clamp(118px, calc((100% - 12px) / 2), 204px); }
-.work-shelf-favorites .work-shelf-cards > li { flex-basis: min(100%, 356px); background: var(--panel); }
-.work-shelf-favorites .category-card-open {
-  grid-template: 48px / 48px minmax(0, 1fr);
-  align-items: center; gap: 5px; aspect-ratio: auto; padding: 10px 49px 10px 10px;
-}
-.work-shelf-favorites .category-card-art { height: 48px; }
-.work-shelf-favorites .work-favorite-toggle { top: 50%; right: 4px; transform: translateY(-50%); }
 .work-shelf .library-message { padding-block: 8px; }
 .series-work :is(.desktop-work-edit, .work-editor) { margin-bottom: 12px; }
 @media (hover: none), (pointer: coarse) {
@@ -201,9 +208,9 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .work-card-menu::backdrop { background: #0003; }
 .work-card-menu button {
   display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between;
-  padding: 8px 14px; border: 0; background: transparent; color: inherit;
+  padding: 8px 14px; border: 0; border-radius: inherit; background: transparent; color: inherit;
 }
-.work-card-menu button:focus-visible { outline-offset: -3px; }
+.work-card-menu button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .batch-work-fields { display: grid; min-width: 0; gap: 14px; margin: 0; border: 0; padding: 0; }
 .batch-work-choice { display: grid; gap: 8px; }
 .batch-work-choice :is(input, select) { width: 100%; }

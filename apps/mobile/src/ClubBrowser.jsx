@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { CoverPrivacy } from './coverPrivacy.js';
 import { changeCategoryCover, recordWorkOpen, setWorkFavorite } from '@personal-media-player/api';
 import { sortSongs } from '@personal-media-player/player';
 import { SongRow } from './SongRow.jsx';
@@ -23,6 +24,7 @@ function worksByActivity(works, activity) {
 }
 
 export function ClubBrowser({ works, covers, songsById, player, onActions, onSaved, view, favoriteActivity = [], children }) {
+  const privateCovers = useContext(CoverPrivacy);
   const titleId = useId();
   const [club, setClub] = useState(null);
   const [series, setSeries] = useState(null);
@@ -132,12 +134,12 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
   }
 
   function renderCard(entry) {
-    function showActions(button) {
+    function showActions(button, initialTouch) {
       const item = works.find(({ id }) => id === entry.workId);
       if (!item) return;
       heldCard.current = button;
       const bounds = button.getBoundingClientRect();
-      setWorkAction({ work: item, anchor: { x: bounds.right - 160, y: bounds.top + bounds.height / 2 } });
+      setWorkAction({ work: item, initialTouch, anchor: { x: bounds.right - 160, y: bounds.top + bounds.height / 2 } });
     }
 
     return <li className="category-card" key={entry.value} onDragOver={(event) => {
@@ -153,9 +155,11 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
           cancelCardPress(cardPress);
           heldCard.current = null;
           const button = event.currentTarget;
+          const point = { x: event.clientX, y: event.clientY };
+          const initialTouch = event.pointerType === 'touch' ? point : null;
           cardPress.current = {
-            x: event.clientX, y: event.clientY,
-            timer: setTimeout(() => showActions(button), 550),
+            ...point, initialTouch,
+            timer: setTimeout(() => showActions(button, initialTouch), 550),
           };
         }}
         onPointerMove={(event) => {
@@ -168,16 +172,18 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
         onContextMenu={(event) => {
           if (!entry.workId) return;
           event.preventDefault();
+          const initialTouch = cardPress.current?.initialTouch;
           cancelCardPress(cardPress);
-          showActions(event.currentTarget);
+          showActions(event.currentTarget, initialTouch);
         }}
         onClick={(event) => {
           if (heldCard.current !== event.currentTarget || event.detail === 0) openEntry(entry);
           heldCard.current = null;
         }}>
         <span className="category-card-art" aria-hidden="true">
-          <img className={entry.coverUrl ? undefined : 'mascot-placeholder'} src={entry.coverUrl || '/theme/rabbit.webp'}
-            alt="" loading="lazy" draggable={false} />
+          {!privateCovers && entry.coverUrl
+            ? <img src={entry.coverUrl} alt="" loading="lazy" draggable={false} />
+            : <span className="mascot-placeholder" />}
         </span>
         <span className="category-card-label">
           <span className="category-card-name">{entry.name}</span>
@@ -231,7 +237,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       setWorkAction(null);
       onSaved();
     }} />}
-    {shelves?.map(([label, items, empty], index) => <section className={index === 2 ? 'work-shelf work-shelf-favorites' : 'work-shelf'}
+    {shelves?.map(([label, items, empty], index) => <section className="work-shelf"
       key={label} aria-labelledby={`${titleId}-shelf-${index}`}>
       <h2 id={`${titleId}-shelf-${index}`}>{label}</h2>
       {items.length ? <ul className="work-shelf-cards">{items.map((item) => renderCard(workEntry(item)))}</ul>

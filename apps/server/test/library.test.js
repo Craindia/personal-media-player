@@ -182,32 +182,37 @@ test('imports a batch, retains songs on restart, and serves requested ranges', {
   }
 });
 
-test('imports tagged WAV, FLAC and MP4, checks matching formats, and streams the original bytes', { timeout: 15000 }, async () => {
+test('imports tagged WAV, FLAC, MP4 and M4V, validates formats, and streams the original bytes', { timeout: 15000 }, async () => {
   const storage = await mkdtemp(join(tmpdir(), 'personal-media-formats-'));
   let server = startServer(storage);
   try {
     let url = await server.address;
+    const taggedVideo = {
+      name: 'tagged.MP4',
+      bytes: await readFile(new URL('./fixtures/tagged.mp4', import.meta.url)),
+      cover: await readFile(new URL('../../mobile/public/icons/music-192.png', import.meta.url)),
+      mime: 'video/mp4', title: 'MP4 test title', artist: 'MP4 test artist', album: 'MP4 test album',
+    };
+    const m4v = Buffer.from(taggedVideo.bytes);
+    m4v.write('M4V ', 8, 'ascii'); // Major brand of the fixture's ftyp box.
     const fixtures = [
       { name: 'tagged.WAV', bytes: wavFixture(), mime: 'audio/wav', title: 'Tagged title', artist: 'Test artist', album: 'Test album' },
       { name: 'tagged.flac', bytes: flacFixture(), mime: 'audio/flac', title: '測試曲名', artist: '演出者甲、演出者乙', album: '測試專輯' },
-      {
-        name: 'tagged.MP4',
-        bytes: await readFile(new URL('./fixtures/tagged.mp4', import.meta.url)),
-        cover: await readFile(new URL('../../mobile/public/icons/music-192.png', import.meta.url)),
-        mime: 'video/mp4', title: 'MP4 test title', artist: 'MP4 test artist', album: 'MP4 test album',
-      },
+      taggedVideo,
+      { ...taggedVideo, name: 'tagged.M4V', bytes: m4v },
     ];
     const form = new FormData();
     for (const { name, bytes } of fixtures) form.append('files', new Blob([bytes]), name);
     form.append('files', new Blob([fixtures[0].bytes]), 'wrong.flac');
     form.append('files', new Blob([fixtures[1].bytes]), 'unsupported.ogg');
     form.append('files', new Blob([fixtures[0].bytes]), 'wrong.mp4');
+    form.append('files', new Blob([fixtures[0].bytes]), 'wrong.m4v');
     const silentVideo = await readFile(new URL('./fixtures/no-audio.mp4', import.meta.url));
     form.append('files', new Blob([silentVideo]), 'no-audio.mp4');
     const upload = await fetch(url + '/api/songs/upload', { method: 'POST', body: form });
     assert.equal(upload.status, 201);
     const { results } = await upload.json();
-    assert.equal(results.length, 7);
+    assert.equal(results.length, 9);
     for (const result of results.slice(fixtures.length, -1)) assert.ok(result.error);
     const silent = results.at(-1).song;
     assert.equal(silent.mediaType, 'video');
@@ -227,6 +232,7 @@ test('imports tagged WAV, FLAC and MP4, checks matching formats, and streams the
       assert.equal(song.album, fixture.album);
       assert.equal(song.trackNumber, 2);
       assert.equal(song.discNumber, 1);
+      assert.equal(song.mediaType, fixture.mime.startsWith('video/') ? 'video' : 'audio');
       const saved = await fetch(url + '/api/songs/' + song.id);
       assert.deepEqual(await saved.json(), song);
       const cover = await fetch(url + song.coverUrl);

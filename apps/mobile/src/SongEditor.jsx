@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { updateSong } from '@personal-media-player/api';
+import { CoverPrivacy, defaultCover } from './coverPrivacy.js';
 
 const fields = [['title', '歌曲標題'], ['artist', '聲優'], ['album', '專輯']];
 
 export function SongEditor({ song, onSaved }) {
+  const privateCovers = useContext(CoverPrivacy);
   const [original] = useState(() => ({ title: song.title, artist: song.artist || '', album: song.album || '' }));
   const [values, setValues] = useState(original);
   const [file, setFile] = useState(null);
@@ -13,7 +15,7 @@ export function SongEditor({ song, onSaved }) {
   const [error, setError] = useState('');
   const [draggingCover, setDraggingCover] = useState(false);
   const changed = fields.some(([key]) => values[key] !== original[key]);
-  const picture = removeCover ? null : preview || song.coverUrl;
+  const picture = privateCovers ? defaultCover : removeCover ? null : preview || song.coverUrl;
 
   useEffect(() => {
     if (!file) return;
