@@ -197,6 +197,14 @@ ul.upload-feedback { padding-inline-start: 1.25rem; }
 .song-actions button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
 .song-actions > button { margin-top: 12px; width: 100%; }
 .song-actions .danger { color: var(--danger); }
+.file-viewer { width: min(840px, calc(100% - 24px)); }
+.file-viewer header, .file-viewer footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.file-viewer header h2 { margin: 0; }
+.file-viewer footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.file-viewer footer a { color: var(--accent); }
+.file-viewer iframe { display: block; width: 100%; height: min(62dvh, 680px); margin-top: 12px; border: 0; background: #fff; }
+.file-preview-image { display: block; max-width: 100%; max-height: 65dvh; margin: 12px auto 0; object-fit: contain; }
+.file-viewer pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .category-card-open[aria-haspopup=dialog] { user-select: none; -webkit-touch-callout: none; }
 .work-card-menu {
   position: fixed; inset: auto; margin: 0; padding: 0; width: 160px;

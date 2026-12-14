@@ -5,6 +5,7 @@ import { Player } from './Player.jsx';
 import { Upload } from './Upload.jsx';
 import { SongActions } from './SongActions.jsx';
 import { SongRow } from './SongRow.jsx';
+import { FileViewer, isPlayable } from './FileViewer.jsx';
 import { SongEditor } from './SongEditor.jsx';
 import { BatchSongEditor } from './BatchSongEditor.jsx';
 import { ClubBrowser } from './ClubBrowser.jsx';
@@ -32,10 +33,12 @@ export function App() {
   const [playlists, setPlaylists] = useState([]);
   const [covers, setCovers] = useState([]);
   const [view, setView] = useState('works');
+  const [viewReset, setViewReset] = useState(0);
   const libraryContent = useRef(null);
   const animateLibrarySwipe = useSwipeTransition(view, libraryContent);
   const [page, setPage] = useState(currentPage);
   const [action, setAction] = useState(null);
+  const [viewerId, setViewerId] = useState(null);
   const [notice, setNotice] = useState('');
   const [coverPrivacy, setCoverPrivacy] = useState(() => localStorage.getItem('cover-privacy') === 'on');
   const [editorId, setEditorId] = useState('');
@@ -138,6 +141,11 @@ export function App() {
   const playingWork = playingWorks.find((work) => work.id === player.workId) ?? playingWorks[0];
   const favorites = playlists.find((list) => list.id === 'watch-later');
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  const viewedFile = songsById.get(viewerId);
+  function openItem(item, items, workId) {
+    if (isPlayable(item)) player.select(item, items.filter(isPlayable), workId);
+    else setViewerId(item.id);
+  }
   const editedSong = songsById.get(editorId);
   const collection = (favorites?.songIds ?? []).map((id) => songsById.get(id)).filter(Boolean);
   const batchList = playlists.find((list) => list.id === batchListId);
@@ -156,9 +164,14 @@ export function App() {
   ));
 
   function selectView(next) {
-    if (next === view) return;
     setView(next);
     setQuery('');
+  }
+
+  function openViewRoot(next) {
+    if (next === view) setViewReset((count) => count + 1);
+    selectView(next);
+    window.scrollTo(0, 0);
   }
 
   const librarySwipe = useHorizontalSwipe((direction) => {
@@ -176,7 +189,7 @@ export function App() {
           {page === 'playlists' && <a className="page-back" href="#tools" aria-label="返回匯入與編輯">←</a>}
           <div className="page-heading">
             <h1>{page === 'playlists' ? '播放清單管理' : page === 'library' ? '音樂庫' : pages.find(([id]) => id === page)[1]}</h1>
-            {page === 'library' && songs && <p>{songs.length} 首歌曲</p>}
+            {page === 'library' && songs && <p>{songs.length} 個媒體項目</p>}
           </div>
           {(page === 'listen' || page === 'library') && <img className="page-mascot" src="/theme/rabbit.webp" alt="" />}
           {page === 'tools' && <a className="page-tools-link secondary" href="#playlists">播放清單管理</a>}
@@ -236,17 +249,17 @@ export function App() {
           </>}
           </section>
         </div>
-        {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player}
+        {page === 'listen' && (songs ? <ClubBrowser view="listen" works={works} covers={covers} songsById={songsById} player={player} onOpenItem={openItem}
           favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })}
           onSaved={(message = '') => { setNotice(message); refresh(); }} /> : !error && <p role="status" className="library-message">正在讀取作品…</p>)}
         <section hidden={page !== 'library'} className="library-section" aria-label="媒體庫" {...librarySwipe}>
           <div className="library-tabs" role="group" aria-label="音樂庫分類">
             {libraryViews.map(([key, label]) => (
-              <button key={key} type="button" aria-pressed={view === key} onClick={() => selectView(key)}>{label}</button>
+              <button key={key} type="button" aria-pressed={view === key} onClick={() => openViewRoot(key)}>{label}</button>
             ))}
           </div>
           <div ref={libraryContent}>
-          {view !== 'downloads' && songs && <ClubBrowser key={view} view={view} works={works} covers={covers} songsById={songsById} player={player}
+          {view !== 'downloads' && songs && <ClubBrowser key={`${view}-${viewReset}`} view={view} works={works} covers={covers} songsById={songsById} player={player} onOpenItem={openItem}
             favoriteActivity={favorites?.activity} onActions={(song, list) => setAction({ song, list })} onSaved={(message = '') => { setNotice(message); refresh(); }}>
             {view === 'favorites' && <section className="favorite-tracks" aria-label="收藏的歌曲">
               <div className="collection-heading">
@@ -260,7 +273,7 @@ export function App() {
               <ul className="song-list" aria-label="歌曲一覽">
                 {visible.map((song) => (
                   <SongRow key={song.id} song={song} fallbackCoverUrl={defaultCoverBySong.get(song.id)?.coverUrl} active={player.song?.id === song.id}
-                    onPlay={() => player.select(song, visible, null)} onActions={() => setAction({ song })} />
+                    onPlay={() => openItem(song, visible, null)} onActions={() => setAction({ song })} />
                 ))}
               </ul>
             </section>}
@@ -280,10 +293,11 @@ export function App() {
       </div>
       {importedIds.length > 0 && <BatchWorkDialog songIds={importedIds} works={works}
         onClose={() => setImportedIds([])} onSaved={(work) => {
-          setNotice(`已將 ${importedIds.length} 首歌曲加入「${work.name}」。`);
+          setNotice(`已將 ${importedIds.length} 個檔案加入「${work.name}」。`);
           setImportedIds([]);
           refresh();
         }} />}
+      {viewedFile && <FileViewer key={viewedFile.id} file={viewedFile} onClose={() => setViewerId(null)} />}
       {action && <SongActions song={action.song} playlists={playlists} currentList={action.list}
         isFavorite={favorites?.songIds.includes(action.song.id) ?? false}
         onEdit={() => { setEditorMode('single'); setEditorId(action.song.id); setAction(null); location.hash = 'tools'; setPage('tools'); }}

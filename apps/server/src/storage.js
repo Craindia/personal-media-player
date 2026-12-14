@@ -87,6 +87,13 @@ export function openLibrary(storageDir) {
   if (!songColumns.has('track_no')) db.exec('ALTER TABLE songs ADD COLUMN track_no INTEGER;');
   if (!songColumns.has('disc_no')) db.exec('ALTER TABLE songs ADD COLUMN disc_no INTEGER;');
   if (!songColumns.has('track_scanned')) db.exec('ALTER TABLE songs ADD COLUMN track_scanned INTEGER NOT NULL DEFAULT 0;');
+  if (!songColumns.has('stream_file')) db.exec('ALTER TABLE songs ADD COLUMN stream_file TEXT;');
+  if (!songColumns.has('video_cover_scanned')) db.exec(`
+    BEGIN IMMEDIATE;
+    ALTER TABLE songs ADD COLUMN video_cover_scanned INTEGER NOT NULL DEFAULT 0;
+    UPDATE songs SET video_cover_scanned = 1 WHERE cover_file IS NOT NULL;
+    COMMIT;
+  `);
 
   if (!db.prepare('PRAGMA table_info(playlists)').all().some(({ name }) => name === 'club')) {
     // Rebuild the unique key while preserving playlist IDs and their track links.
@@ -121,7 +128,7 @@ export function openLibrary(storageDir) {
   const editSong = db.prepare('UPDATE songs SET title = ?, artist = ?, album = ?, cover_file = ? WHERE id = ? RETURNING *');
   const allSongs = db.prepare('SELECT * FROM songs');
   const playlistSongs = db.prepare('SELECT songs.* FROM playlist_songs JOIN songs ON songs.id = song_id WHERE playlist_id = ?');
-  const deleteSong = db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, cover_file');
+  const deleteSong = db.prepare('DELETE FROM songs WHERE id = ? RETURNING audio_file, stream_file, cover_file');
   const deleteWorkRow = db.prepare("DELETE FROM playlists WHERE id = ? AND id <> 'watch-later' RETURNING cover_file");
 
   function deleteWork(id, expectedIds) {
@@ -190,6 +197,15 @@ export function openLibrary(storageDir) {
     close: () => db.close(),
     list: db.prepare('SELECT * FROM songs ORDER BY created_at DESC, id'),
     songsWithoutTrackScan: db.prepare(`SELECT id, audio_file FROM songs WHERE track_no IS NULL AND track_scanned < ${trackScanVersion}`),
+    videosWithoutCover: db.prepare(`
+      SELECT id, audio_file, duration FROM songs
+      WHERE video_cover_scanned = 0 AND cover_file IS NULL
+      AND (audio_file LIKE '%.mp4' OR audio_file LIKE '%.m4v')
+    `),
+    savePreviewCover: db.prepare(`
+      UPDATE songs SET cover_file = ?, video_cover_scanned = 1
+      WHERE id = ? AND cover_file IS NULL AND video_cover_scanned = 0
+    `),
     saveTrackNumbers: db.prepare(`UPDATE songs SET track_no = ?, disc_no = ?, track_scanned = ${trackScanVersion} WHERE id = ? AND track_scanned < ${trackScanVersion}`),
     get: getSong,
     editSong,
@@ -243,8 +259,8 @@ export function openLibrary(storageDir) {
     inPlaylist: db.prepare('SELECT 1 FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
     removeFromPlaylist: db.prepare('DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
     insert: db.prepare(`
-      INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at, track_no, disc_no, track_scanned)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${trackScanVersion})
+      INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at, track_no, disc_no, stream_file, track_scanned, video_cover_scanned)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${trackScanVersion}, 1)
     `),
   };
 }

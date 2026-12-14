@@ -7,6 +7,9 @@ import { editSong, editSongs, removeUnusedSongCover } from './edit-song.js';
 import { maxCoverMiB, sendArtwork } from './cover-files.js';
 
 function describeSong(song) {
+  const mime = audioMimeType(song.audio_file) ?? '';
+  const mediaType = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' :
+    mime.startsWith('audio/') ? 'audio' : 'document';
   const coverVersion = song.cover_file && `?v=${encodeURIComponent(song.cover_file)}`;
   return {
     id: song.id,
@@ -16,7 +19,8 @@ function describeSong(song) {
     trackNumber: song.track_no,
     discNumber: song.disc_no,
     duration: song.duration,
-    mediaType: audioMimeType(song.audio_file)?.startsWith('video/') ? 'video' : 'audio',
+    mediaType,
+    ...(mediaType === 'image' || mediaType === 'document' ? { fileType: mime } : {}),
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
     downloadUrl: `/api/songs/${song.id}/download`,
@@ -29,7 +33,8 @@ function describeSong(song) {
 export async function removeSongFiles(library, songs) {
   const covers = new Set(songs.map((song) => song.cover_file));
   const results = await Promise.allSettled([
-    ...songs.map((song) => rm(join(library.music, song.audio_file), { force: true })),
+    ...songs.flatMap(({ audio_file, stream_file }) => [audio_file, stream_file].filter(Boolean))
+      .map((filename) => rm(join(library.music, filename), { force: true })),
     ...[...covers].map((cover) => removeUnusedSongCover(library, cover)),
   ]);
   for (const result of results) {
@@ -134,8 +139,10 @@ export function songsRouter(library, notifyChange) {
   });
 
   router.get('/:id/stream', (req, res) => {
-    const { audio_file: filename } = res.locals.song;
+    const { audio_file, stream_file } = res.locals.song;
+    const filename = stream_file ?? audio_file;
     res.type(audioMimeType(filename) ?? 'application/octet-stream');
+    res.set('X-Content-Type-Options', 'nosniff');
     res.sendFile(join(library.music, filename));
   });
 

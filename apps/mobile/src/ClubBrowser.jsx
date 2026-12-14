@@ -23,7 +23,7 @@ function worksByActivity(works, activity) {
     .filter(({ position }) => Number.isFinite(position)).sort((a, b) => a.position - b.position).map(({ work }) => work);
 }
 
-export function ClubBrowser({ works, covers, songsById, player, onActions, onSaved, view, favoriteActivity = [], children }) {
+export function ClubBrowser({ works, covers, songsById, player, onOpenItem, onActions, onSaved, view, favoriteActivity = [], children }) {
   const privateCovers = useContext(CoverPrivacy);
   const titleId = useId();
   const [club, setClub] = useState(null);
@@ -256,7 +256,7 @@ export function ClubBrowser({ works, covers, songsById, player, onActions, onSav
       {!queue.length && <p className="library-message">這個作品目前沒有歌曲。</p>}
       <ul className="song-list" aria-label={`${work.name}的歌曲`}>
         {queue.map((song) => <SongRow key={song.id} song={song} fallbackCoverUrl={workCoverUrl} active={player.song?.id === song.id}
-          onPlay={() => player.select(song, queue, work.id)} onActions={() => onActions(song, work)} />)}
+          onPlay={() => onOpenItem(song, queue, work.id)} onActions={() => onActions(song, work)} />)}
       </ul>
     </section>}
   </div>;

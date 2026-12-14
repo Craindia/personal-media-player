@@ -57,7 +57,7 @@ export function BatchWorkDialog({ songIds, works, onClose, onSaved }) {
     event.preventDefault();
     if (!busy) onClose();
   }}>
-    <h2 id="batch-work-title">將 {songIds.length} 首歌曲加入作品</h2>
+    <h2 id="batch-work-title">將 {songIds.length} 個檔案加入作品</h2>
     <form onSubmit={save}>
       <fieldset disabled={busy} className="batch-work-fields">
         <WorkChoice label="社團" options={names(works, 'club')} choice={club} onChange={(value) => {

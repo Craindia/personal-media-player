@@ -24,8 +24,8 @@ export function Upload({ onImported }) {
     setBusy(true);
     const failures = [];
     const accepted = files.filter((file) => {
-      if (!/\.(mp3|wav|flac|mp4|m4v)$/i.test(file.name)) {
-        failures.push(`${file.name}：請使用 MP3、WAV、FLAC、MP4 或 M4V。`);
+      if (!/\.(mp3|wav|flac|mp4|m4v|ts|m2ts|jpe?g|png|txt|pdf)$/i.test(file.name)) {
+        failures.push(`${file.name}：不支援這種檔案格式。`);
         return false;
       }
       return true;
@@ -38,7 +38,7 @@ export function Upload({ onImported }) {
         if (result.song) songIds.push(result.song.id);
         else failures.push(`${accepted[index].name}：${result.error}`);
       });
-      setMessage(`已匯入 ${songIds.length} 首歌曲。`);
+      setMessage(`已匯入 ${songIds.length} 個檔案。`);
       if (songIds.length) onImported(songIds);
     } catch (error) {
       failures.push(error.message || '匯入失敗。');
@@ -68,14 +68,14 @@ export function Upload({ onImported }) {
       <div className="drop-heading">
         <span className="drop-icon" aria-hidden="true">↑</span>
         <div>
-          <h2>匯入音樂</h2>
-          <p id={helpId}>拖曳 MP3、WAV、FLAC、MP4 或 M4V 到這裡，每批最多 20 檔。</p>
+          <h2>匯入檔案</h2>
+          <p id={helpId}>支援 MP3、WAV、FLAC、MP4、M4V、TS、M2TS、JPG、PNG、TXT、PDF，每批最多 20 檔。</p>
         </div>
       </div>
       <input
         ref={input}
         type="file"
-        accept=".mp3,.wav,.flac,.mp4,.m4v"
+        accept=".mp3,.wav,.flac,.mp4,.m4v,.ts,.m2ts,.jpg,.jpeg,.png,.txt,.pdf"
         multiple
         hidden
         onChange={(event) => {

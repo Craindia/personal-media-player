@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -216,6 +216,13 @@ test('imports tagged WAV, FLAC, MP4 and M4V, validates formats, and streams the 
     for (const result of results.slice(fixtures.length, -1)) assert.ok(result.error);
     const silent = results.at(-1).song;
     assert.equal(silent.mediaType, 'video');
+    if (spawnSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-version']).status === 0) {
+      assert.ok(silent.coverUrl);
+      const frame = await fetch(url + silent.coverUrl);
+      assert.equal(frame.status, 200);
+      assert.equal(frame.headers.get('content-type'), 'image/jpeg');
+      assert.equal(Buffer.from(await frame.arrayBuffer()).readUInt16BE(0), 0xffd8);
+    }
     const silentStream = await fetch(url + silent.streamUrl);
     assert.equal(silentStream.headers.get('content-type'), 'video/mp4');
     assert.deepEqual(Buffer.from(await silentStream.arrayBuffer()), silentVideo);

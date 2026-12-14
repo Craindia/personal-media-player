@@ -7,6 +7,7 @@ import { playlistsRouter } from './playlists.js';
 import { createLibraryEvents } from './library-events.js';
 import { openLibrary } from './storage.js';
 import { backfillTrackNumbers } from './track-numbers.js';
+import { backfillVideoCovers } from './video-cover.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const storageDir = resolve(root, process.env.STORAGE_DIR || 'storage');
@@ -59,6 +60,7 @@ const backfill = new AbortController();
 const server = app.listen(port, host, () => {
   console.log(`http://${host}:${server.address().port}`);
   void backfillTrackNumbers(library, backfill.signal, events.publish).catch(console.error);
+  void backfillVideoCovers(library, backfill.signal, events.publish).catch(console.error);
 });
 server.on('close', () => {
   backfill.abort();
