@@ -132,3 +132,7 @@ personal-media-player/
 - 每完成一個開發階段，提供測試方法及驗收標準。
 - 維護 README.md 及專案開發進度文件。
 - 將上述內容作為初步規格，而非不可修改的最終規格。
+
+## iPhone 主畫面播放小工具
+
+原生 iPhone 播放器透過既有 Tailscale HTTPS 媒體庫播放音訊。中型主畫面小工具提供上一首、播放、暫停及下一首。首版透過 AltStore Classic 安裝於個人 iPhone，免費簽署需定期更新。

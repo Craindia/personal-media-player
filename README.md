@@ -134,3 +134,12 @@ npm ci
 npm test --workspace @personal-media-player/server
 npm run build:mobile
 ```
+
+## iPhone 主畫面小工具（測試版）
+
+原生 iPhone 播放器透過現有 Tailscale HTTPS 位址讀取音訊媒體庫。中型小工具提供上一首、播放、暫停和下一首。首次開啟播放器時，請先輸入伺服器網址、更新媒體庫並選一首音訊試播。此版本使用媒體庫 API 回傳的音訊順序。
+
+1. 在 GitHub Actions 手動執行「iPhone 小工具建置」，下載解壓縮後的 `PersonalMediaPlayer.ipa`。也可在有 Xcode 與 XcodeGen 的 macOS 執行 `bash apps/ios/build-ipa.sh`。
+2. 依 AltStore Classic 的 Windows 指南準備 iTunes 與 iCloud。用 USB 連接並解鎖 iPhone，信任電腦，在 iTunes 啟用 Wi‑Fi 同步。由 Windows 系統匣的 AltServer 選擇 **Install AltStore**，用自己的免費 Apple 帳號完成登入，依 iPhone 提示信任開發者並啟用開發者模式。 [AltStore Windows 安裝指南](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)
+3. 在 iPhone 的 AltStore 開啟 **My Apps**，用 **＋** 選取 IPA。若詢問如何處理擴充功能，請保留 Widget 擴充功能。開啟播放器完成連線，再到 iPhone 主畫面新增「個人媒體播放器」小工具。
+4. 讓 AltServer 隨 Windows 登入啟動，並開啟 iPhone 的背景 App 重新整理。iPhone 與 Windows 在同一個 Wi‑Fi 時，AltStore 會嘗試在免費簽署的七天期限前續簽。若期限沒有更新，可在 AltStore 的 **My Apps** 按 **Refresh All**，必要時可接 USB。 [AltServer 續簽說明](https://faq.altstore.io/altstore-classic/altserver)
