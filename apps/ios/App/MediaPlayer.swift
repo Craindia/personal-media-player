@@ -95,7 +95,8 @@ final class MediaPlayer {
             try AVAudioSession.sharedInstance().setActive(true)
             if let item = player.currentItem, item.duration.isNumeric,
                player.currentTime() >= item.duration {
-                player.seek(to: .zero)
+                _ = await player.seek(to: .zero)
+                guard revision == commandRevision else { return }
             }
             player.play()
             return
