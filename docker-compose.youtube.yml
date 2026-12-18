@@ -1,0 +1,13 @@
+services:
+  player:
+    environment:
+      YOUTUBE_COOKIES_FILE: /run/youtube-cookies/cookies.txt
+    volumes:
+      - type: bind
+        source: "${LOCALAPPDATA}/PersonalMediaPlayer/YouTube"
+        target: /run/youtube-cookies
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/youtube-session:mode=0700,uid=1000,gid=1000

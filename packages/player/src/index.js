@@ -19,8 +19,35 @@ export function sortSongs(songs) {
   });
 }
 
-export function formatTime(seconds) {
+export function formatTime(seconds, withHours = false) {
   const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   const minutes = Math.floor(total / 60);
-  return `${minutes}:${String(total % 60).padStart(2, '0')}`;
+  const remainingSeconds = String(total % 60).padStart(2, '0');
+  if (withHours) {
+    const hours = String(Math.floor(minutes / 60)).padStart(2, '0');
+    return `${hours}:${String(minutes % 60).padStart(2, '0')}:${remainingSeconds}`;
+  }
+  return `${minutes}:${remainingSeconds}`;
+}
+
+export function groupVideos(videos, works) {
+  const workByVideo = new Map();
+  for (const work of works) {
+    for (const id of work.songIds) {
+      const existing = workByVideo.get(id);
+      if (!existing || (!existing.series && work.series)) workByVideo.set(id, work);
+    }
+  }
+
+  const authors = new Map();
+  for (const video of videos) {
+    const work = workByVideo.get(video.id);
+    const author = video.artist?.trim() || '未知作者';
+    const series = (video.videoSeries ?? video.video_series)?.trim() || work?.series?.trim() || video.album?.trim() || '未分類系列';
+    if (!authors.has(author)) authors.set(author, new Map());
+    const groups = authors.get(author);
+    if (!groups.has(series)) groups.set(series, []);
+    groups.get(series).push({ video, work });
+  }
+  return authors;
 }

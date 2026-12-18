@@ -1,0 +1,22 @@
+name: iPhone 小工具建置
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/ios-widget]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: bash apps/ios/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: personal-media-player-ios
+          path: apps/ios/build/PersonalMediaPlayer.ipa
+          if-no-files-found: error

@@ -5,8 +5,10 @@ import multer from 'multer';
 import { audioMimeType, coverMimeType, importSong } from './import-song.js';
 import { editSong, editSongs, removeUnusedSongCover } from './edit-song.js';
 import { maxCoverMiB, sendArtwork } from './cover-files.js';
+import { videoCategory } from './video-category.js';
+import { createVideoAudioCache, videoAudioFilename } from './video-audio.js';
 
-function describeSong(song) {
+function describeSong(song, library) {
   const mime = audioMimeType(song.audio_file) ?? '';
   const mediaType = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' :
     mime.startsWith('audio/') ? 'audio' : 'document';
@@ -20,6 +22,16 @@ function describeSong(song) {
     discNumber: song.disc_no,
     duration: song.duration,
     mediaType,
+    ...(mediaType === 'video' ? {
+      chapters: JSON.parse(song.chapters_json || '[]'),
+      sourceUrl: song.source_url,
+      description: song.video_description,
+      ...(song.video_series ? { videoSeries: song.video_series } : {}),
+      subtitles: library.subtitles.all(song.id).map(({ language, kind, revision }) => ({
+        language, kind, url: `/api/songs/${song.id}/subtitles/${kind}/${encodeURIComponent(language)}?v=${revision}`,
+      })),
+      backgroundAudioUrl: `/api/songs/${song.id}/background-audio`,
+    } : {}),
     ...(mediaType === 'image' || mediaType === 'document' ? { fileType: mime } : {}),
     createdAt: song.created_at,
     streamUrl: `/api/songs/${song.id}/stream`,
@@ -33,7 +45,8 @@ function describeSong(song) {
 export async function removeSongFiles(library, songs) {
   const covers = new Set(songs.map((song) => song.cover_file));
   const results = await Promise.allSettled([
-    ...songs.flatMap(({ audio_file, stream_file }) => [audio_file, stream_file].filter(Boolean))
+    ...songs.flatMap((song) => [song.audio_file, song.stream_file,
+      audioMimeType(song.audio_file)?.startsWith('video/') ? videoAudioFilename(song) : null].filter(Boolean))
       .map((filename) => rm(join(library.music, filename), { force: true })),
     ...[...covers].map((cover) => removeUnusedSongCover(library, cover)),
   ]);
@@ -44,9 +57,11 @@ export async function removeSongFiles(library, songs) {
 
 export function songsRouter(library, notifyChange) {
   const router = Router();
+  const describe = (song) => describeSong(song, library);
+  const videoAudio = createVideoAudioCache(library);
   const upload = multer({
     dest: library.uploads,
-    limits: { files: 20, fields: 0 },
+    limits: { files: 20, fields: 2, fieldSize: 1024 },
   });
   const coverUpload = multer({
     storage: multer.memoryStorage(),
@@ -62,7 +77,7 @@ export function songsRouter(library, notifyChange) {
     const songs = library.list.all().filter((song) =>
       [song.title, song.artist, song.album].some((value) => value?.toLowerCase().includes(query)),
     );
-    res.json(songs.map(describeSong));
+    res.json(songs.map(describe));
   });
 
   router.post('/upload', upload.array('files', 20), async (req, res) => {
@@ -70,12 +85,19 @@ export function songsRouter(library, notifyChange) {
       return res.status(400).json({ error: '請以 files 欄位提供音檔。' });
     }
 
+    const classification = videoCategory(req.body);
+    if (Object.keys(req.body).length && (!classification || Object.keys(req.body).length !== 2)) {
+      await Promise.all(req.files.map((file) => rm(file.path, { force: true })));
+      return res.status(400).json({ error: '請輸入影片作者和系列，各欄位最多 80 個字元。' });
+    }
     const results = [];
     let storageFailed = false;
     for (const file of req.files) {
       try {
-        const result = await importSong(file, library);
-        results.push(result.song ? { song: describeSong(result.song) } : result);
+        const result = await importSong(file, library, {
+          videoCategory: classification && { ...classification, club: '影片' },
+        });
+        results.push(result.song ? { song: describe(result.song) } : result);
       } catch (error) {
         console.error(error);
         storageFailed = true;
@@ -97,7 +119,14 @@ export function songsRouter(library, notifyChange) {
     next();
   });
 
-  router.get('/:id', (req, res) => res.json(describeSong(res.locals.song)));
+  router.get('/:id', (req, res) => res.json(describe(res.locals.song)));
+
+  router.get('/:id/subtitles/:kind/:language', (req, res) => {
+    const track = library.getSubtitle.get(req.params.id, req.params.kind, req.params.language);
+    if (!track) return res.sendStatus(404);
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.type('text/vtt').send(track.content);
+  });
 
   router.patch('/batch', (req, res, next) => {
     batchCoverUpload(req, res, (error) => {
@@ -127,7 +156,7 @@ export function songsRouter(library, notifyChange) {
     const result = await editSong(library, req.params.id, req.body ?? {}, req.file);
     if (!result.song) return res.status(result.status).json({ error: result.error });
     notifyChange();
-    res.json(describeSong(result.song));
+    res.json(describe(result.song));
   });
 
   router.delete('/:id', async (req, res) => {
@@ -144,6 +173,21 @@ export function songsRouter(library, notifyChange) {
     res.type(audioMimeType(filename) ?? 'application/octet-stream');
     res.set('X-Content-Type-Options', 'nosniff');
     res.sendFile(join(library.music, filename));
+  });
+
+  router.get('/:id/background-audio', async (req, res) => {
+    const song = res.locals.song;
+    if (!audioMimeType(song.audio_file)?.startsWith('video/')) return res.sendStatus(404);
+    let output;
+    try {
+      output = await videoAudio(song);
+    } catch {
+      return res.status(422).json({ error: '無法建立這部影片的背景音軌。' });
+    }
+    if (!output) return res.sendStatus(404);
+    res.type('audio/mp4');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.sendFile(output);
   });
 
   router.get('/:id/download', (req, res) => {

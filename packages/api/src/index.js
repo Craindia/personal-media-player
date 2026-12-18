@@ -6,18 +6,41 @@ async function request(path, options) {
 }
 
 export const getSongs = (signal) => request('/api/songs', { signal, cache: 'no-store' });
+const submitVideoUrl = (path, body) => request(path, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+export const previewVideoUrl = (url) => submitVideoUrl('/api/video-imports/preview', { url });
+export const importVideoUrl = (url, title, category, previewId) => submitVideoUrl('/api/video-imports', { url, title, ...category, previewId });
+export const getVideoImports = (signal) => request('/api/video-imports', { signal, cache: 'no-store' });
+export const refreshVideoDescription = (id, url) => submitVideoUrl(`/api/video-imports/description/${encodeURIComponent(id)}`, { url });
+export const refreshVideoSubtitles = (id, url) => submitVideoUrl(`/api/video-imports/subtitles/${encodeURIComponent(id)}`, { url });
 export const getPlaylists = (signal) => request('/api/playlists', { signal, cache: 'no-store' });
 export const recordWorkOpen = (id) => request(`/api/playlists/${encodeURIComponent(id)}/open`, { method: 'POST' });
 export const deleteWork = (id, songIds) => request(`/api/playlists/${encodeURIComponent(id)}`, {
   method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }),
 });
+export const deleteVideoCategory = (category, songIds) => request('/api/playlists/video-category', {
+  method: 'DELETE',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ ...category, songIds }),
+});
+export const renameCard = (category, name, merge = false, targetAuthor) => request('/api/playlists/card-name', {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ ...category, name, merge, targetAuthor }),
+});
 export const setWorkFavorite = (id, included) => request(`/api/playlists/${encodeURIComponent(id)}/favorite`, { method: included ? 'PUT' : 'DELETE' });
 export const getCategoryCovers = (signal) => request('/api/playlists/categories', { signal, cache: 'no-store' });
 
-export function changeCategoryCover({ level, club, series, workId, artist }, file) {
+export function changeCategoryCover({ level, club, series, workId, artist, author }, file) {
   const params = new URLSearchParams({ level });
   if (level === 'work') params.set('workId', workId);
   else if (level === 'artist') params.set('artist', artist);
+  else if (level === 'video-author' || level === 'video-series') {
+    params.set('author', author);
+    if (level === 'video-series') params.set('series', series);
+  }
   else { params.set('club', club); params.set('series', series); }
   const form = file && new FormData();
   form?.append('cover', file);
@@ -63,9 +86,13 @@ export function setPlaylistSong(listId, songId, included) {
   });
 }
 
-export async function uploadSongs(files) {
+export async function uploadSongs(files, videoCategory) {
   const body = new FormData();
   for (const file of files) body.append('files', file);
+  if (videoCategory) {
+    body.append('author', videoCategory.author);
+    body.append('series', videoCategory.series);
+  }
 
   const response = await fetch('/api/songs/upload', { method: 'POST', body });
   const data = await response.json().catch(() => null);

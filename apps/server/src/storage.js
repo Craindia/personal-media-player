@@ -32,6 +32,14 @@ export function openLibrary(storageDir) {
       cover_file TEXT,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS video_subtitles (
+      song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+      language TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('manual', 'automatic')),
+      content TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (song_id, language, kind)
+    );
     CREATE TABLE IF NOT EXISTS playlists (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -88,6 +96,10 @@ export function openLibrary(storageDir) {
   if (!songColumns.has('disc_no')) db.exec('ALTER TABLE songs ADD COLUMN disc_no INTEGER;');
   if (!songColumns.has('track_scanned')) db.exec('ALTER TABLE songs ADD COLUMN track_scanned INTEGER NOT NULL DEFAULT 0;');
   if (!songColumns.has('stream_file')) db.exec('ALTER TABLE songs ADD COLUMN stream_file TEXT;');
+  if (!songColumns.has('chapters_json')) db.exec("ALTER TABLE songs ADD COLUMN chapters_json TEXT NOT NULL DEFAULT '[]';");
+  if (!songColumns.has('video_series')) db.exec('ALTER TABLE songs ADD COLUMN video_series TEXT;');
+  if (!songColumns.has('source_url')) db.exec('ALTER TABLE songs ADD COLUMN source_url TEXT;');
+  if (!songColumns.has('video_description')) db.exec('ALTER TABLE songs ADD COLUMN video_description TEXT;');
   if (!songColumns.has('video_cover_scanned')) db.exec(`
     BEGIN IMMEDIATE;
     ALTER TABLE songs ADD COLUMN video_cover_scanned INTEGER NOT NULL DEFAULT 0;
@@ -146,6 +158,46 @@ export function openLibrary(storageDir) {
     }
   }
 
+  const videoCoversForAuthor = db.prepare("SELECT level, series, cover_file FROM category_covers WHERE club = ? AND level IN ('video-author', 'video-series')");
+  const removeVideoCover = db.prepare('DELETE FROM category_covers WHERE level = ? AND club = ? AND series = ?');
+  const generatedWorksForSong = db.prepare(`
+    SELECT playlists.id FROM playlists JOIN playlist_songs ON playlists.id = playlist_id
+    WHERE song_id = ? AND club IN ('影片', '網路影片')
+  `);
+  const deleteEmptyWork = db.prepare(`
+    DELETE FROM playlists WHERE id = ? AND NOT EXISTS (SELECT 1 FROM playlist_songs WHERE playlist_id = playlists.id)
+    RETURNING cover_file
+  `);
+
+  function deleteVideoCategory(level, author, series, expectedIds, readGroups) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const groups = readGroups();
+      const isAuthor = level === 'video-author';
+      const entries = groups && (isAuthor ? [...groups.values()].flat() : groups.get(series));
+      if (!entries?.length) return { status: 404 };
+      const songs = entries.map(({ video }) => video);
+      if (songs.length !== expectedIds.size || songs.some(({ id }) => !expectedIds.has(id))) return { status: 409 };
+      const works = new Set(songs.flatMap(({ id }) => generatedWorksForSong.all(id).map((row) => row.id)));
+      for (const { id } of songs) deleteSong.get(id);
+      const covers = [];
+      for (const id of works) {
+        const work = deleteEmptyWork.get(id);
+        if (work?.cover_file) covers.push(work.cover_file);
+      }
+      for (const row of videoCoversForAuthor.all(author)) {
+        if (isAuthor || groups.size === 1 || (row.level === 'video-series' && row.series === series)) {
+          removeVideoCover.run(row.level, author, row.series);
+          covers.push(row.cover_file);
+        }
+      }
+      db.exec('COMMIT');
+      return { songs, covers };
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+    }
+  }
+
   function editSongs(listId, ids, titles, changes, cover) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -190,6 +242,34 @@ export function openLibrary(storageDir) {
     }
   }
 
+  const insert = db.prepare(`
+    INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at, track_no, disc_no, stream_file, chapters_json, source_url, video_description, track_scanned, video_cover_scanned)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${trackScanVersion}, 1)
+  `);
+  const upsertSubtitle = db.prepare(`
+    INSERT INTO video_subtitles (song_id, language, kind, content) VALUES (?, ?, ?, ?)
+    ON CONFLICT (song_id, language, kind) DO UPDATE SET content = excluded.content, revision = revision + 1
+    WHERE content <> excluded.content
+  `);
+
+  function insertWithNewWork(values, { id, title, club, series }) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      let name = title.slice(0, 80);
+      for (let number = 2; findPlaylist.get(name, club, series); number++) {
+        const suffix = ` (${number})`;
+        name = title.slice(0, 80 - suffix.length) + suffix;
+      }
+      insert.run(...values);
+      createPlaylist.run(id, name, club, series);
+      addToPlaylist.run(id, values[0]);
+      db.exec('COMMIT');
+      return { id, name, club, series };
+    } finally {
+      if (db.isTransaction) db.exec('ROLLBACK');
+    }
+  }
+
   return {
     music,
     covers,
@@ -208,11 +288,53 @@ export function openLibrary(storageDir) {
     `),
     saveTrackNumbers: db.prepare(`UPDATE songs SET track_no = ?, disc_no = ?, track_scanned = ${trackScanVersion} WHERE id = ? AND track_scanned < ${trackScanVersion}`),
     get: getSong,
+    subtitles: db.prepare('SELECT language, kind, revision FROM video_subtitles WHERE song_id = ? ORDER BY kind DESC, language'),
+    getSubtitle: db.prepare('SELECT content FROM video_subtitles WHERE song_id = ? AND kind = ? AND language = ?'),
+    saveSubtitles(id, tracks, sourceUrl) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!getSong.get(id)) return false;
+        for (const track of tracks) upsertSubtitle.run(id, track.language, track.kind, track.content);
+        db.prepare('UPDATE songs SET source_url = COALESCE(source_url, ?) WHERE id = ?').run(sourceUrl, id);
+        db.exec('COMMIT');
+        return true;
+      } finally {
+        if (db.isTransaction) db.exec('ROLLBACK');
+      }
+    },
+    videosWithoutDescription: db.prepare('SELECT id, source_url FROM songs WHERE source_url IS NOT NULL AND video_description IS NULL'),
+    backfillVideoInformation: db.prepare(`
+      UPDATE songs SET video_description = ?, chapters_json = COALESCE(?, chapters_json)
+      WHERE id = ? AND source_url = ? AND video_description IS NULL
+    `),
+    setVideoInformation: db.prepare(`
+      UPDATE songs SET source_url = ?, video_description = ?, chapters_json = COALESCE(?, chapters_json)
+      WHERE id = ?
+    `),
     editSong,
     editSongs,
     songCoverInUse: db.prepare('SELECT 1 FROM songs WHERE cover_file = ? LIMIT 1'),
     deleteSong,
     deleteWork,
+    deleteVideoCategory,
+    renameCard({ lists = [], artists = [], videos = [], covers = [], artistCover, removeCover }) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const editList = db.prepare('UPDATE playlists SET name = ?, club = ?, series = ? WHERE id = ?');
+        const editArtist = db.prepare('UPDATE songs SET artist = ? WHERE id = ?');
+        const editVideoSeries = db.prepare('UPDATE songs SET video_series = ? WHERE id = ?');
+        const moveCover = db.prepare('UPDATE category_covers SET club = ?, series = ? WHERE level = ? AND club = ? AND series = ?');
+        for (const list of lists) editList.run(list.name, list.club, list.series, list.id);
+        for (const { id, artist } of artists) editArtist.run(artist, id);
+        for (const { id, series } of videos) editVideoSeries.run(series, id);
+        for (const { club, series, level, oldClub, oldSeries } of covers) moveCover.run(club, series, level, oldClub, oldSeries);
+        if (removeCover) removeVideoCover.run(...removeCover.key);
+        if (artistCover) db.prepare('UPDATE artist_covers SET artist = ? WHERE artist = ?').run(...artistCover);
+        db.exec('COMMIT');
+      } finally {
+        if (db.isTransaction) db.exec('ROLLBACK');
+      }
+    },
     playlists: db.prepare(`
       SELECT playlists.id, name, club, series, open_order AS lastOpenedOrder FROM playlists
       LEFT JOIN work_open_history ON work_open_history.work_id = playlists.id
@@ -258,9 +380,7 @@ export function openLibrary(storageDir) {
     setWorkCover: db.prepare("UPDATE playlists SET cover_file = ? WHERE id = ? AND id <> 'watch-later'"),
     inPlaylist: db.prepare('SELECT 1 FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
     removeFromPlaylist: db.prepare('DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?'),
-    insert: db.prepare(`
-      INSERT INTO songs (id, title, artist, album, duration, audio_file, cover_file, created_at, track_no, disc_no, stream_file, track_scanned, video_cover_scanned)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${trackScanVersion}, 1)
-    `),
+    insert,
+    insertWithNewWork,
   };
 }

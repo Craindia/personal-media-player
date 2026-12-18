@@ -3,7 +3,7 @@ import { assignWorkBatch } from '@personal-media-player/api';
 
 const emptyChoice = { value: '', adding: false };
 
-function WorkChoice({ label, options, choice, onChange }) {
+export function WorkChoice({ label, options, choice, onChange }) {
   const adding = choice.adding || !options.length;
   return <div className="batch-work-choice">
     {options.length > 0 && <label>{label}<select aria-label={label} value={adding ? 'new' : choice.value ? `/${choice.value}` : ''} onChange={(event) => {
