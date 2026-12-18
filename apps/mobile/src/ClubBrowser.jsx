@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { CoverPrivacy } from './coverPrivacy.js';
-import { changeCategoryCover, recordWorkOpen, setWorkFavorite } from '@personal-media-player/api';
+import { changeCategoryCover, recordWorkOpen, renameCard, setWorkFavorite } from '@personal-media-player/api';
 import { sortSongs } from '@personal-media-player/player';
 import { SongRow } from './SongRow.jsx';
 import { WorkEditor } from './WorkEditor.jsx';
@@ -136,10 +136,13 @@ export function ClubBrowser({ works, covers, songsById, player, onOpenItem, onAc
   function renderCard(entry) {
     function showActions(button, initialTouch) {
       const item = works.find(({ id }) => id === entry.workId);
-      if (!item) return;
+      const canDelete = Boolean(item && item.songIds.every((id) => songsById.has(id)));
       heldCard.current = button;
       const bounds = button.getBoundingClientRect();
-      setWorkAction({ work: item, initialTouch, anchor: { x: bounds.right - 160, y: bounds.top + bounds.height / 2 } });
+      const { level, workId, club, series, artist } = entry;
+      setWorkAction({ work: item ?? { name: entry.name }, canDelete,
+        category: { level, workId, club, series, artist }, initialTouch,
+        anchor: { x: bounds.right - 160, y: bounds.top + bounds.height / 2 } });
     }
 
     return <li className="category-card" key={entry.value} onDragOver={(event) => {
@@ -149,9 +152,9 @@ export function ClubBrowser({ works, covers, songsById, player, onOpenItem, onAc
       }
     }} onDrop={(event) => void applyCover(event, entry)}>
       <button type="button" className="category-card-open" title={entry.name}
-        aria-haspopup={entry.workId ? 'dialog' : undefined}
+        aria-haspopup="dialog"
         onPointerDown={(event) => {
-          if (!entry.workId || !event.isPrimary || event.button !== 0) return;
+          if (!event.isPrimary || event.button !== 0) return;
           cancelCardPress(cardPress);
           heldCard.current = null;
           const button = event.currentTarget;
@@ -170,7 +173,6 @@ export function ClubBrowser({ works, covers, songsById, player, onOpenItem, onAc
         onPointerLeave={() => cancelCardPress(cardPress)}
         onPointerCancel={() => cancelCardPress(cardPress)}
         onContextMenu={(event) => {
-          if (!entry.workId) return;
           event.preventDefault();
           const initialTouch = cardPress.current?.initialTouch;
           cancelCardPress(cardPress);
@@ -233,7 +235,9 @@ export function ClubBrowser({ works, covers, songsById, player, onOpenItem, onAc
       })}
     </nav>}
     {browserError && <p className="library-message errors" role="alert">{browserError}</p>}
-    {workAction && <WorkActions {...workAction} onClose={() => setWorkAction(null)} onDeleted={() => {
+    {workAction && <WorkActions {...workAction} onClose={() => setWorkAction(null)}
+      onRename={async (name) => { await renameCard(workAction.category, name); onSaved(); }}
+      onDeleted={() => {
       setWorkAction(null);
       onSaved();
     }} />}

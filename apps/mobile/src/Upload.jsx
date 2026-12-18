@@ -1,7 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { uploadSongs } from '@personal-media-player/api';
+import { VideoCategoryDialog } from './VideoCategoryDialog.jsx';
 
-export function Upload({ onImported }) {
+const isVideo = ({ name }) => /\.(mp4|m4v|ts|m2ts)$/i.test(name);
+
+export function Upload({ onImported, onVideoImported, authors }) {
   const input = useRef(null);
   const inFlight = useRef(false);
   const helpId = useId();
@@ -9,10 +12,11 @@ export function Upload({ onImported }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState([]);
+  const [pending, setPending] = useState(null);
 
-  async function submit(fileList) {
+  async function submit(fileList, classification) {
     const files = Array.from(fileList);
-    if (!files.length || inFlight.current) return;
+    if (!files.length || inFlight.current || (pending && !classification)) return;
     setMessage('');
     setErrors([]);
     if (files.length > 20) {
@@ -20,6 +24,10 @@ export function Upload({ onImported }) {
       return;
     }
 
+    if (!classification && files.some(isVideo)) {
+      setPending(files);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     const failures = [];
@@ -32,13 +40,16 @@ export function Upload({ onImported }) {
     });
     try {
       if (!accepted.length) return;
-      const results = await uploadSongs(accepted);
+      const results = await uploadSongs(accepted, classification);
       const songIds = [];
+      let videoCount = 0;
       results.forEach((result, index) => {
-        if (result.song) songIds.push(result.song.id);
+        if (result.song?.mediaType === 'video') videoCount++;
+        else if (result.song) songIds.push(result.song.id);
         else failures.push(`${accepted[index].name}：${result.error}`);
       });
-      setMessage(`已匯入 ${songIds.length} 個檔案。`);
+      setMessage(`已匯入 ${songIds.length + videoCount} 個檔案。`);
+      if (videoCount) onVideoImported();
       if (songIds.length) onImported(songIds);
     } catch (error) {
       failures.push(error.message || '匯入失敗。');
@@ -46,6 +57,7 @@ export function Upload({ onImported }) {
       inFlight.current = false;
       setBusy(false);
       setErrors(failures);
+      setPending(null);
     }
   }
 
@@ -88,6 +100,8 @@ export function Upload({ onImported }) {
       </button>
       {message && <p className="upload-feedback" role="status">{message}</p>}
       {errors.length > 0 && <ul className="upload-feedback errors" role="alert">{errors.map((error, i) => <li key={i}>{error}</li>)}</ul>}
+      {pending && <VideoCategoryDialog authors={authors} title={`將 ${pending.filter(isVideo).length} 部影片加入同一系列`}
+        onClose={() => setPending(null)} onConfirm={(details) => submit(pending, details)} />}
     </section>
   );
 }

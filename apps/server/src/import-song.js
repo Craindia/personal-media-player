@@ -53,8 +53,16 @@ export function audioMimeType(filename) {
   return audioFormats.get(extension)?.mime || fileFormats.get(extension);
 }
 
-export async function importSong(file, library) {
-  const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
+export function normalizeVideoChapters(chapters) {
+  return (Array.isArray(chapters) ? chapters : [])
+    .filter((chapter) => Number.isFinite(chapter?.start_time) && chapter.start_time >= 0
+      && typeof chapter.title === 'string' && chapter.title.trim())
+    .map(({ start_time, title }) => ({ start: start_time, title: title.trim() }))
+    .sort((a, b) => a.start - b.start);
+}
+
+export async function importSong(file, library, { title, videoCategory, sourceChapters, sourceUrl, description, sourceTrackNumber } = {}) {
+  const originalName = title ? 'video.mp4' : Buffer.from(file.originalname, 'latin1').toString('utf8');
   const extension = extname(originalName);
   const audioExtension = extension.toLowerCase();
   const audioFormat = audioFormats.get(audioExtension);
@@ -104,14 +112,19 @@ export async function importSong(file, library) {
 
     const artists = [...new Set((common.artists ?? []).map((artist) => artist.trim()).filter(Boolean))];
     const { track, disc } = trackNumbers(metadata);
+    const classification = (isMp4Container || isTransport) ? videoCategory : undefined;
+    const chapters = normalizeVideoChapters(isMp4Container ? sourceChapters : null);
     const song = {
       id,
-      title: common.title?.trim() || basename(originalName, extension),
-      artist: artists.join('、') || common.artist?.trim() || null,
+      title: title || common.title?.trim() || basename(originalName, extension),
+      artist: classification?.author || artists.join('、') || common.artist?.trim() || null,
       album: common.album?.trim() || null,
-      track_no: track,
-      disc_no: disc,
+      track_no: sourceTrackNumber ?? track,
+      disc_no: sourceTrackNumber ? null : disc,
       duration,
+      chapters_json: JSON.stringify(chapters),
+      source_url: sourceUrl ?? null,
+      video_description: description ?? null,
       audio_file: id + audioExtension,
       cover_file: null,
       created_at: new Date().toISOString(),
@@ -129,12 +142,17 @@ export async function importSong(file, library) {
     const audioPath = join(library.music, song.audio_file);
     await rename(file.path, audioPath);
     pathsToRemove.push(audioPath);
-    library.insert.run(
+    const values = [
       song.id, song.title, song.artist, song.album, song.duration,
-      song.audio_file, song.cover_file, song.created_at, song.track_no, song.disc_no, streamFile,
-    );
+      song.audio_file, song.cover_file, song.created_at, song.track_no, song.disc_no, streamFile, song.chapters_json,
+      song.source_url, song.video_description,
+    ];
+    const playlist = classification ? library.insertWithNewWork(values, {
+      ...classification, id: randomUUID(), title: song.title,
+    }) : undefined;
+    if (!classification) library.insert.run(...values);
     pathsToRemove.length = 0;
-    return { song };
+    return { song, playlist };
   } finally {
     const results = await Promise.allSettled(pathsToRemove.map((path) => rm(path, { force: true })));
     for (const result of results) {

@@ -4,6 +4,7 @@ import { Artwork } from './Artwork.jsx';
 
 export function SongRow({ song, fallbackCoverUrl, active, onPlay, onActions }) {
   const label = { 'image/jpeg': 'JPG', 'image/png': 'PNG', 'text/plain': 'TXT', 'application/pdf': 'PDF' }[song.fileType];
+  const isVideo = song.mediaType === 'video';
   const press = useRef(null);
   const held = useRef(false);
 
@@ -33,11 +34,11 @@ export function SongRow({ song, fallbackCoverUrl, active, onPlay, onActions }) {
         <Artwork song={song} fallbackCoverUrl={fallbackCoverUrl} />
         <span className="song-text">
           <strong>{song.title}</strong>
-          <span>{label || [song.artist || '未知聲優', song.album].filter(Boolean).join(' · ')}</span>
+          <span>{label || [song.artist || (isVideo ? '未知作者' : '未知聲優'), song.album].filter(Boolean).join(' · ')}</span>
         </span>
-        {!label && <span className="song-duration">{formatTime(song.duration)}</span>}
+        {!label && <span className="song-duration">{formatTime(song.duration, isVideo)}</span>}
       </button>
-      <button type="button" className="secondary song-more" aria-label={`${song.title}的歌曲選項`} aria-haspopup="dialog" onClick={onActions}>⋯</button>
+      <button type="button" className="secondary song-more" aria-label={`${song.title}的${isVideo ? '影片' : '歌曲'}選項`} aria-haspopup="dialog" onClick={onActions}>⋯</button>
     </li>
   );
 }

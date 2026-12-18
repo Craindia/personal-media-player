@@ -8,6 +8,7 @@ import { createLibraryEvents } from './library-events.js';
 import { openLibrary } from './storage.js';
 import { backfillTrackNumbers } from './track-numbers.js';
 import { backfillVideoCovers } from './video-cover.js';
+import { videoImportsRouter } from './video-imports.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const storageDir = resolve(root, process.env.STORAGE_DIR || 'storage');
@@ -16,12 +17,14 @@ const port = Number(process.env.PORT || 3000);
 const library = openLibrary(storageDir);
 const app = express();
 const events = createLibraryEvents();
+const videoImports = videoImportsRouter(library, events.publish);
 
 app.disable('x-powered-by');
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.get('/api/library/events', events.subscribe);
 app.use('/api/songs', songsRouter(library, events.publish));
 app.use('/api/playlists', playlistsRouter(library, events.publish));
+app.use('/api/video-imports', videoImports.router);
 app.use(express.static(resolve(root, 'apps/mobile/dist')));
 
 app.use((req, res) => res.status(404).json({ error: '找不到 API。' }));
@@ -61,13 +64,16 @@ const server = app.listen(port, host, () => {
   console.log(`http://${host}:${server.address().port}`);
   void backfillTrackNumbers(library, backfill.signal, events.publish).catch(console.error);
   void backfillVideoCovers(library, backfill.signal, events.publish).catch(console.error);
+  videoImports.startBackfill();
 });
-server.on('close', () => {
+server.on('close', async () => {
   backfill.abort();
+  await videoImports.stop();
   library.close();
 });
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
+    void videoImports.stop();
     events.close();
     server.close();
   });
